@@ -41,7 +41,7 @@ const ADDABLE_NODES: {
   {
     id: "preview",
     label: "Preview",
-    description: "Universal viewer — auto, mini browser, Tavily, tables, JSON",
+    description: "Universal viewer — auto, mini browser, page study, tables, JSON",
     icon: Table,
     color: "text-emerald-600 dark:text-emerald-400",
     accent: "hover:bg-emerald-50 dark:hover:bg-emerald-950/40",

@@ -66,7 +66,7 @@ Media             Coming soon   (greyed)
 Browser session   Coming soon   (greyed)
 ```
 
-- **Document** - coherent long-form content (Tavily-powered in Stage 2).
+- **Document** - coherent long-form content (agent-browser markdown in Stage 2).
 - **Collection** - repeated structured records (generated browser extraction workflow).
 - **Media** (images/files/galleries/AV refs) and **Browser session** (authenticated/interactive state, agent hand-off) are visible but disabled to communicate the future architecture.
 

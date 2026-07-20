@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server"
 
 import { askLLM } from "@/lib/integrations/llm"
+import { DEFAULT_CHAT_MODEL } from "@/lib/integrations/models"
+
+const gatewayConfigured = () =>
+  Boolean(
+    process.env.AI_GATEWAY_API_KEY ||
+      process.env.VERCEL_OIDC_TOKEN ||
+      process.env.VERCEL
+  )
 
 export async function POST(request: Request) {
   try {
@@ -15,9 +23,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      envConfigured: Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY),
+      envConfigured: gatewayConfigured(),
       text,
-      model: "gemini-2.5-flash",
+      model: DEFAULT_CHAT_MODEL,
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error"

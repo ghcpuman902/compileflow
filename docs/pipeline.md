@@ -151,7 +151,7 @@ Two families remain greyed for the MVP:
 
 | Family | Status | Powered by |
 |--------|--------|-----------|
-| **Document** | Active | Tavily Extract (Stage 2) |
+| **Document** | Active | agent-browser markdown (Stage 1 + Stage 2) |
 | **Collection** | Active | Cursor-agent-generated extractor, vm-sandboxed |
 | **Media** | Coming soon (greyed) | - |
 | **Browser session** | Coming soon (greyed) | - |
@@ -166,7 +166,7 @@ After selection, the route depends on the family.
 
 ```
 Selected URLs
-  -> Tavily Extract
+  -> agent-browser read / deep inspect
   -> content comparison
   -> document cleaning
   -> merge or preserve per-page boundaries
@@ -174,7 +174,7 @@ Selected URLs
   -> Markdown or JSON
 ```
 
-Tavily is useful here because document output benefits from cleaned content, readable Markdown, semantic extraction, source metadata, and less dependence on fragile DOM selectors.
+Document output uses the same self-discovery stack as Stage 1: agent-browser markdown from each URL, then deterministic cleaning and merge. No third-party extract API.
 
 The generated workflow can still add deterministic processing: remove repeated navigation, normalise headings, combine documents, generate front matter, preserve source attribution.
 
@@ -291,7 +291,7 @@ For the demo, support:
 - public pages only
 - Document and Collection outputs
 - one recommended collection schema
-- Tavily-backed Markdown extraction
+- agent-browser Markdown extraction (Document path)
 - browser-backed collection discovery
 - one generated TypeScript extractor
 - one automated test and repair cycle
@@ -307,11 +307,11 @@ Do **not** build automatic media extraction or transferable browser sessions yet
 | Stage 1 browser | **agent-browser** (Vercel Labs CLI), shelled out from Node, headless, run locally |
 | Quick-check | `agent-browser read <url> --json` - HTTP fetch, no Chrome, parallel per URL |
 | Deep inspect | `agent-browser open` + `wait` + `snapshot -i` + `eval` (per-URL `--session`) |
-| Stage 2 codegen | **Target:** Node Factory (`lib/factory`, AI SDK). **Current `/api/build`:** Cursor agent + Gemini fallback |
+| Stage 2 codegen | **Target:** Node Factory (`lib/factory`, AI Gateway). **Current `/api/build`:** Cursor agent + Gateway fallback |
 | Tool execution | `runExtractor` — local Node `vm` or Vercel Sandbox (`EXECUTION_BACKEND`) |
 | Caching | Local filesystem, hash-keyed; scrape/inspect once |
 | Tracing | ClickHouse (build vs run events); local JSONL fallback |
-| Document path | Tavily Extract + deterministic cleaning |
+| Document path | agent-browser markdown + deterministic cleaning |
 | UI | Separate workstream (Tab1 node editor, Tab2 saved data, Tab3 chat history) |
 
 ### agent-browser setup

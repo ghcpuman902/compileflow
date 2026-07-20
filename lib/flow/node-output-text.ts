@@ -89,7 +89,7 @@ export const resolveSpiderOutputText = (
 
 /**
  * Convert any upstream node's output into plain text for preview modes, LLM
- * input, Tavily, etc. Never falls back to discovery page URLs for spiders —
+ * input, agent-browser study, etc. Never falls back to discovery page URLs for spiders —
  * those are inputs, not extracted output.
  */
 export const resolveNodeOutputText = (

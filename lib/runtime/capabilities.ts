@@ -12,12 +12,11 @@ export type CapabilityId =
   | "extractor.local-vm"
   | "extractor.vercel-sandbox"
   | "codegen.cursor"
-  | "codegen.gemini"
+  | "codegen.gateway"
   | "codegen.factory"
   | "inspect.agent-browser.local"
   | "inspect.agent-browser.sandbox"
   | "inspect.quick-read"
-  | "docs.tavily"
 
 export type Capability = {
   id: CapabilityId
@@ -32,8 +31,6 @@ export const listCapabilities = (): Capability[] => {
   const inspect = getInspectBackend()
   const sandboxOk = sandboxCredentialsConfigured()
   const hasCursor = Boolean(process.env.CURSOR_API_KEY)
-  const hasGemini = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY)
-  const hasTavily = Boolean(process.env.TAVILY_API_KEY)
   const hasGateway = Boolean(
     process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL
   )
@@ -60,21 +57,22 @@ export const listCapabilities = (): Capability[] => {
       note: "Local Cursor Agent SDK fallback.",
     },
     {
-      id: "codegen.gemini",
-      available: (codegen === "auto" || codegen === "gemini") && hasGemini,
+      id: "codegen.gateway",
+      available: hasGateway,
       locus: "external-api",
+      note: "Vercel AI Gateway (OIDC on Vercel, or AI_GATEWAY_API_KEY locally).",
     },
     {
       id: "codegen.factory",
-      available: codegen === "factory" && (hasGateway || hasGemini),
+      available: codegen === "factory" && hasGateway,
       locus: "factory-agent",
-      note: "AI SDK ToolLoopAgent Node Factory — target Stage 2 path.",
+      note: "AI SDK ToolLoopAgent Node Factory.",
     },
     {
       id: "inspect.agent-browser.local",
       available: inspect === "local",
       locus: "host-cli",
-      note: "Offline CLI node — companion / laptop deep inspect.",
+      note: "Host agent-browser CLI.",
     },
     {
       id: "inspect.agent-browser.sandbox",
@@ -88,11 +86,6 @@ export const listCapabilities = (): Capability[] => {
       id: "inspect.quick-read",
       available: true,
       locus: inspect === "sandbox" ? "vercel-sandbox" : "host-cli",
-    },
-    {
-      id: "docs.tavily",
-      available: hasTavily,
-      locus: "external-api",
     },
   ]
 }

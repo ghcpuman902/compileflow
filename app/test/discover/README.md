@@ -4,13 +4,13 @@ End-to-end test for the two-stage pipeline:
 
 1. **Stage 1** — Paste up to 5 public URLs. Quick-check (`agent-browser read`) runs in parallel, then deep inspect (`open` + `snapshot` + `eval`).
 2. **Pick output** — Document or Collection (Media / Browser session are visible but disabled).
-3. **Stage 2** — Build runs Tavily Extract (Document) or Gemini codegen + in-process test/repair (Collection).
+3. **Stage 2** — Build runs agent-browser markdown assembly (Document) or AI Gateway codegen + sandbox test/repair (Collection).
 4. **Preview** — Output text, generated TS extractor (Collection), and trace summary (build vs run model calls, cache hits).
 
 ## Env
 
-- `GOOGLE_GENERATIVE_AI_API_KEY` — Collection codegen + repair
-- `TAVILY_API_KEY` — Document path
+- **AI Gateway** — Collection codegen + repair (`AI_GATEWAY_API_KEY` locally, OIDC on Vercel)
+- **Sandbox** — set `EXECUTION_BACKEND=sandbox` and `INSPECT_BACKEND=sandbox` on Vercel
 - ClickHouse optional — local JSONL traces always written to `.cache/traces/`
 
 ## Setup

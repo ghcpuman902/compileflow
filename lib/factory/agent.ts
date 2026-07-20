@@ -5,6 +5,7 @@
  * fallbacks via CODEGEN_BACKEND until /api/build switches over.
  */
 import { ToolLoopAgent, stepCountIs } from "ai"
+import { DEFAULT_FACTORY_MODEL } from "@/lib/integrations/models"
 import { NODE_RUN_CONTRACT } from "./node-contract"
 import { createFactorySession, type FactorySession } from "./session"
 import { createFactoryTools } from "./tools"
@@ -45,10 +46,7 @@ export const createNodeFactoryAgent = (params: CreateNodeFactoryParams) => {
     extraContext: params.extraContext,
   })
   const tools = createFactoryTools(session)
-  const model =
-    params.model ??
-    process.env.FACTORY_MODEL ??
-    "google/gemini-2.5-flash"
+  const model = params.model ?? DEFAULT_FACTORY_MODEL
 
   const agent = new ToolLoopAgent({
     model,

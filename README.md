@@ -59,7 +59,7 @@ Paste URLs → study (agent-browser) → criteria → write TS node
 
 ## Stack
 
-Next.js 16 · React 19 · TypeScript · Tailwind v4 · shadcn/ui · React Flow · [agent-browser](https://agent-browser.dev) · Vercel AI SDK · `@vercel/sandbox` · Tavily · Gemini · Cursor Agent SDK (legacy fallback) · pnpm
+Next.js 16 · React 19 · TypeScript · Tailwind v4 · shadcn/ui · React Flow · [agent-browser](https://agent-browser.dev) · Vercel AI Gateway · `@vercel/sandbox` · Cursor Agent SDK (legacy fallback) · pnpm
 
 ---
 

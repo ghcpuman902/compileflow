@@ -49,7 +49,7 @@ export function LlmTestPanel() {
 
         <label className="block space-y-2">
           <span className="text-sm text-muted-foreground">
-            Message to Gemini
+            Message to AI Gateway
           </span>
           <textarea
             value={prompt}
@@ -75,7 +75,7 @@ export function LlmTestPanel() {
         </div>
 
         <Button onClick={handleSubmit} disabled={loading || !prompt.trim()}>
-          Send to Gemini
+          Send to model
         </Button>
       </section>
 

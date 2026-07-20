@@ -1,10 +1,13 @@
-# Gemini LLM
+# AI Gateway LLM
 
-Orchestration model for planning workflows and drafting TypeScript node code.
+Orchestration model for planning workflows and drafting TypeScript node code via Vercel AI Gateway.
 
-## Env var
+## Env
 
-- `GOOGLE_GENERATIVE_AI_API_KEY`
+- On Vercel: OIDC auth is automatic when the project is linked.
+- Locally: `AI_GATEWAY_API_KEY` or `vercel env pull .env.local` after linking.
+
+Optional: `FACTORY_MODEL` (default `google/gemini-2.5-flash`).
 
 ## Wrapper
 
@@ -32,4 +35,4 @@ Orchestration model for planning workflows and drafting TypeScript node code.
 }
 ```
 
-Model: `gemini-2.5-flash`
+Model: `google/gemini-2.5-flash` (AI Gateway id)

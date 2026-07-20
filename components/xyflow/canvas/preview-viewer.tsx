@@ -166,18 +166,10 @@ export const PreviewViewer = memo(function PreviewViewer({
           <MiniBrowserFrame url={slice.browserUrl} title={slice.title} />
         ) : null}
 
-        {slice.kind === "tavily-document" ? (
+        {slice.kind === "studied-page" ? (
           <div className="flex h-full flex-col overflow-auto">
             {slice.documentUrl ? (
               <div className={cn("flex shrink-0 items-center gap-2 px-2.5 py-1.5", flowNodeDivider, "border-b")}>
-                {slice.favicon ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={slice.favicon}
-                    alt=""
-                    className="size-3 rounded-sm"
-                  />
-                ) : null}
                 <a
                   href={slice.documentUrl}
                   target="_blank"
@@ -191,65 +183,6 @@ export const PreviewViewer = memo(function PreviewViewer({
             <pre className="whitespace-pre-wrap px-2.5 py-2 font-mono text-[10px] leading-relaxed text-foreground/80">
               {slice.body}
             </pre>
-            {slice.images && slice.images.length > 0 ? (
-              <div className={cn("grid grid-cols-2 gap-2 p-2", flowNodeDivider, "border-t")}>
-                {slice.images.slice(0, 6).map((image) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    key={image}
-                    src={image}
-                    alt=""
-                    className="max-h-24 w-full rounded border border-border object-cover"
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {slice.kind === "tavily-search" && slice.results ? (
-          <div className="min-h-0 overflow-auto">
-            <table className="w-full font-mono text-[9px]">
-              <thead className="sticky top-0 bg-muted">
-                <tr className={cn("border-b", flowNodeDivider)}>
-                  <th className="px-2 py-1 text-left font-normal text-muted-foreground">
-                    title
-                  </th>
-                  <th className="px-2 py-1 text-left font-normal text-muted-foreground">
-                    score
-                  </th>
-                  <th className="px-2 py-1 text-left font-normal text-muted-foreground">
-                    snippet
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {slice.results.map((result) => (
-                  <tr
-                    key={result.url}
-                    className="border-b border-border/60 align-top hover:bg-muted/50"
-                  >
-                    <td className="max-w-[90px] px-2 py-1">
-                      <a
-                        href={result.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block truncate text-emerald-700 hover:underline dark:text-emerald-400"
-                        title={result.title}
-                      >
-                        {result.title}
-                      </a>
-                    </td>
-                    <td className="px-2 py-1 text-muted-foreground">
-                      {(result.score * 100).toFixed(0)}%
-                    </td>
-                    <td className="max-w-[140px] px-2 py-1 text-muted-foreground">
-                      {result.content.slice(0, 160)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         ) : null}
       </div>

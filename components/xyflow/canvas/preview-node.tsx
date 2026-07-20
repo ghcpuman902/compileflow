@@ -12,7 +12,7 @@ import {
 import { ChevronLeft, ChevronRight, Eye, Loader2 } from "lucide-react"
 
 import { PreviewViewer } from "@/components/xyflow/canvas/preview-viewer"
-import { useTavilyPreview } from "@/components/xyflow/canvas/use-tavily-preview"
+import { useStudyPreview } from "@/components/xyflow/canvas/use-study-preview"
 import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
 import {
   Select,
@@ -42,7 +42,7 @@ import {
   resolvePreviewContent,
 } from "@/lib/flow/preview-content"
 import {
-  isTavilyPreviewMode,
+  isStudyPreviewMode,
   PREVIEW_MODE_OPTIONS,
   type PreviewMode,
 } from "@/lib/flow/preview-modes"
@@ -109,31 +109,31 @@ export const PreviewNode = memo(function PreviewNode({
     return resolvePreviewContent(sourceType, nodeData, sourceHandle)
   }, [getNodeData, sourceHandle, sourceId, sourceNode?.data, sourceType])
 
-  const tavilyPreview = useTavilyPreview({
+  const studyPreview = useStudyPreview({
     mode,
     rawText,
-    enabled: Boolean(sourceId && isTavilyPreviewMode(mode)),
+    enabled: Boolean(sourceId && isStudyPreviewMode(mode)),
   })
 
   const previewContent = useMemo(() => {
-    if (isTavilyPreviewMode(mode)) {
-      if (tavilyPreview.content) return tavilyPreview.content
-      if (tavilyPreview.error) {
+    if (isStudyPreviewMode(mode)) {
+      if (studyPreview.content) return studyPreview.content
+      if (studyPreview.error) {
         return {
-          slice: { kind: "text" as const, body: tavilyPreview.error },
+          slice: { kind: "text" as const, body: studyPreview.error },
         }
       }
       return {
         slice: {
           kind: "text" as const,
-          body: tavilyPreview.loading
-            ? "Fetching from Tavily…"
-            : "Connect a source, then choose a Tavily preview mode.",
+          body: studyPreview.loading
+            ? "Studying pages with agent-browser…"
+            : "Connect a source with URLs, then choose Page study.",
         },
       }
     }
     return applyPreviewMode(mode, autoContent, rawText)
-  }, [autoContent, mode, rawText, tavilyPreview.content, tavilyPreview.error, tavilyPreview.loading])
+  }, [autoContent, mode, rawText, studyPreview.content, studyPreview.error, studyPreview.loading])
 
   const hasPager = previewHasPager(previewContent)
   const itemCount = previewContent.items?.length ?? 0
@@ -203,7 +203,7 @@ export const PreviewNode = memo(function PreviewNode({
           </SelectContent>
         </Select>
 
-        {tavilyPreview.loading ? (
+        {studyPreview.loading ? (
           <Loader2 className="size-3 animate-spin text-emerald-600 dark:text-emerald-400" aria-hidden />
         ) : null}
 

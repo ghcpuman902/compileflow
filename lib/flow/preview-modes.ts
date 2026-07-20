@@ -8,8 +8,7 @@ export type PreviewMode =
   | "xlsx"
   | "image"
   | "minibrowser"
-  | "tavily-extract"
-  | "tavily-search"
+  | "page-study"
 
 export type PreviewModeOption = {
   id: PreviewMode
@@ -28,18 +27,12 @@ export const PREVIEW_MODE_OPTIONS: PreviewModeOption[] = [
   { id: "image", label: "Image", hint: "Image URL" },
   { id: "minibrowser", label: "Mini browser", hint: "Embed first URL in iframe" },
   {
-    id: "tavily-extract",
-    label: "Tavily extract",
-    hint: "Clean markdown + images from URLs",
-  },
-  {
-    id: "tavily-search",
-    label: "Tavily search",
-    hint: "Live web search results",
+    id: "page-study",
+    label: "Page study",
+    hint: "agent-browser markdown from URLs (local or Sandbox)",
   },
 ]
 
-export const isTavilyPreviewMode = (mode: PreviewMode) =>
-  mode === "tavily-extract" || mode === "tavily-search"
+export const isStudyPreviewMode = (mode: PreviewMode) => mode === "page-study"
 
-export const isAsyncPreviewMode = (mode: PreviewMode) => isTavilyPreviewMode(mode)
+export const isAsyncPreviewMode = (mode: PreviewMode) => isStudyPreviewMode(mode)

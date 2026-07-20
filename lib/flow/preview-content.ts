@@ -22,8 +22,7 @@ export type PreviewDisplayKind =
   | "xlsx"
   | "json"
   | "minibrowser"
-  | "tavily-document"
-  | "tavily-search"
+  | "studied-page"
 
 export type PreviewTableRow = Record<string, string>
 
@@ -40,18 +39,8 @@ export type PreviewSlice = {
   value?: unknown
   /** Mini browser iframe target. */
   browserUrl?: string
-  /** Tavily extract payload. */
+  /** agent-browser page study payload. */
   documentUrl?: string
-  favicon?: string
-  images?: string[]
-  /** Tavily search payload. */
-  query?: string
-  results?: Array<{
-    title: string
-    url: string
-    content: string
-    score: number
-  }>
 }
 
 export type PreviewContent = {
@@ -532,7 +521,7 @@ export const applyPreviewMode = (
     }
   }
 
-  if (mode === "tavily-extract" || mode === "tavily-search") {
+  if (mode === "page-study") {
     return autoContent
   }
 
@@ -621,62 +610,3 @@ export const applyPreviewMode = (
 
   return autoContent
 }
-
-export type TavilyPreviewDocument = {
-  url: string
-  title: string
-  content: string
-  favicon?: string
-  images?: string[]
-}
-
-export const tavilyDocumentsToPreview = (
-  docs: TavilyPreviewDocument[],
-): PreviewContent => {
-  if (docs.length === 0) {
-    return {
-      slice: { kind: "text", body: "Tavily extract returned no documents." },
-    }
-  }
-
-  if (docs.length === 1) {
-    const doc = docs[0]
-    return {
-      title: doc.title,
-      slice: {
-        kind: "tavily-document",
-        title: doc.title,
-        documentUrl: doc.url,
-        favicon: doc.favicon,
-        body: doc.content,
-        images: doc.images,
-      },
-    }
-  }
-
-  return {
-    title: `${docs.length} pages`,
-    items: docs.map((doc, index) => ({
-      kind: "tavily-document" as const,
-      title: doc.title || `Page ${index + 1}`,
-      documentUrl: doc.url,
-      favicon: doc.favicon,
-      body: doc.content,
-      images: doc.images,
-    })),
-  }
-}
-
-export const tavilySearchToPreview = (query: string, results: Array<{
-  title: string
-  url: string
-  content: string
-  score: number
-}>): PreviewContent => ({
-  title: `Search: ${query}`,
-  slice: {
-    kind: "tavily-search",
-    query,
-    results,
-  },
-})

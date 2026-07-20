@@ -40,12 +40,11 @@ Set in the Vercel project (Production + Preview as needed):
 
 | Variable | Required for | Notes |
 |----------|----------------|-------|
-| `GOOGLE_GENERATIVE_AI_API_KEY` | Build / factory fallback | Or use AI Gateway + OIDC on Vercel |
-| `AI_GATEWAY_API_KEY` | Factory via Gateway | Optional if OIDC on Vercel |
-| `TAVILY_API_KEY` | Document path | |
+| `AI_GATEWAY_API_KEY` | LLM / factory locally | Optional on Vercel — OIDC is automatic when linked |
+| `FACTORY_MODEL` | Node Factory model id | Default `google/gemini-2.5-flash` |
 | `CURSOR_API_KEY` | Legacy Stage 2 only | Optional; omit in prod once factory is default |
-| `EXECUTION_BACKEND` | Online extractors | Set `sandbox` on Vercel |
-| `INSPECT_BACKEND` | Online browser study | Set `sandbox` on Vercel |
+| `EXECUTION_BACKEND` | Online extractors | Auto-defaults to `sandbox` on Vercel |
+| `INSPECT_BACKEND` | Online browser study | Auto-defaults to `sandbox` on Vercel |
 | `CODEGEN_BACKEND` | Stage 2 | `auto` until factory cutover; then `factory` |
 | `AGENT_BROWSER_SNAPSHOT_ID` | Fast Chrome in Sandbox | Create locally (below) |
 | `VERCEL_TOKEN` / `TEAM_ID` / `PROJECT_ID` | Local Sandbox from laptop | OIDC covers deployed app |
@@ -54,7 +53,7 @@ Set in the Vercel project (Production + Preview as needed):
 CLI:
 
 ```bash
-pnpm dlx vercel env add GOOGLE_GENERATIVE_AI_API_KEY
+pnpm dlx vercel env add AI_GATEWAY_API_KEY   # local dev only; skip on Vercel if using OIDC
 # repeat per var…
 pnpm dlx vercel env pull .env.local   # optional: sync down for local use
 ```
@@ -93,9 +92,9 @@ Or connect the GitHub repo in the Vercel dashboard for PR previews + production 
 
 1. Open the deployment URL — canvas should load.
 2. `GET /api/runtime` — check backends/capabilities JSON.
-3. Expect: host `agent-browser` / Cursor **local** paths will fail on Vercel until `INSPECT_BACKEND=sandbox` and Sandbox creds/OIDC are live.
-4. Document path (Tavily) can work without Chrome if keys are set.
-5. Collection / factory paths need Sandbox + model keys.
+3. Expect: host `agent-browser` / Cursor **local** paths will fail on Vercel until Sandbox + OIDC are live (auto-default on Vercel).
+4. Document and Collection paths both use agent-browser study + AI Gateway codegen; set `AGENT_BROWSER_SNAPSHOT_ID` for faster cold starts.
+5. Factory path needs AI Gateway (OIDC on Vercel) + Sandbox backends.
 
 ## 6. Local online Sandbox (optional)
 

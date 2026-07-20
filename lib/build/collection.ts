@@ -15,7 +15,6 @@
 import { promises as fs } from "fs"
 import path from "path"
 import { generateJson } from "@/lib/integrations/llm"
-import { extractUrls } from "@/lib/integrations/tavily"
 import { createCodeGen, runExtractor } from "@/lib/runtime"
 import { cacheGet, cacheSet } from "@/lib/cache/fs-cache"
 import { traceEvent } from "@/lib/trace/trace"
@@ -266,7 +265,7 @@ function extractorPrompt(
   schema: InferredSchema,
   samplePage: PageInspection,
   sampleInput: ExtractorInput,
-  tavilyReference?: string,
+  cleanMarkdownReference?: string,
   extraContext?: string,
 ): string {
   const { text, source } = pickPromptContent(sampleInput)
@@ -276,8 +275,8 @@ function extractorPrompt(
     : ""
   const pageContext = summarizePageContext(samplePage)
   const repeatedGroups = summarizeRepeatedGroups(samplePage)
-  const tavilyBlock = tavilyReference
-    ? `\nClean markdown reference (from Tavily, to help identify the core content and ignore noise. DO NOT write regex against this reference; write regex against the Sample Input below!):\n"""\n${truncate(tavilyReference, 2500)}\n"""\n`
+  const referenceBlock = cleanMarkdownReference
+    ? `\nClean markdown reference (from agent-browser discovery — use to identify core content, NOT as regex target; parse Sample Input below):\n"""\n${truncate(cleanMarkdownReference, 2500)}\n"""\n`
     : ""
 
   return `Write a PLAIN JavaScript (ES2020) extractor. Output ONLY code, no explanation, no markdown fences.
@@ -302,7 +301,7 @@ ${pageContext}
 
 Discovered repeated groups (extract from the TARGET group, ignore peripheral repeats):
 ${repeatedGroups}
-${tavilyBlock}
+${referenceBlock}
 Sample ${source} input the extractor will receive (truncated) - YOU MUST PARSE THIS:
 """
 ${content}
@@ -481,7 +480,7 @@ function repairPrompt(
   schema: InferredSchema,
   report: TestReport,
   samplePage: PageInspection,
-  tavilyReference?: string,
+  cleanMarkdownReference?: string,
 ): string {
   const failing = report.cases.filter((c) => !c.passed)
   const failureList = failing
@@ -491,8 +490,8 @@ function repairPrompt(
   const { text } = pickPromptContent(sample?.input ?? {})
   const sampleInputText = truncate(text, 3000)
   const repeatedGroups = summarizeRepeatedGroups(samplePage)
-  const tavilyBlock = tavilyReference
-    ? `\nClean markdown reference (from Tavily, to help identify the core content and ignore noise. DO NOT write regex against this reference; write regex against the Sample Input below!):\n"""\n${truncate(tavilyReference, 2500)}\n"""\n`
+  const referenceBlock = cleanMarkdownReference
+    ? `\nClean markdown reference (from agent-browser discovery — use to identify core content, NOT as regex target; parse Sample Input below):\n"""\n${truncate(cleanMarkdownReference, 2500)}\n"""\n`
     : ""
 
   return `The following PLAIN JavaScript extractor failed its tests. Fix it. Output ONLY corrected code, no explanation, no markdown fences.
@@ -511,7 +510,7 @@ ${NOISE_EXTRACTION_RULES}
 
 Discovered repeated groups (TARGET group):
 ${repeatedGroups}
-${tavilyBlock}
+${referenceBlock}
 Current extractor:
 ${current}
 
@@ -567,16 +566,11 @@ export async function buildCollection(
   const samplePage = pages[samplePageIdx]
   const sampleInput = buildInputs[samplePageIdx]
 
-  // Fetch Tavily reference for cleaner prompt context (optional)
-  let tavilyReference: string | undefined
-  try {
-    const extracted = await extractUrls([samplePage.url], { format: "markdown", extractDepth: "basic" })
-    if (extracted && extracted.length > 0) {
-      tavilyReference = extracted[0].content
-    }
-  } catch (error) {
-    // Ignore, just a nice-to-have reference
-  }
+  // Optional clean markdown from Stage 1 discovery (agent-browser)
+  const cleanMarkdownReference =
+    samplePage.markdown?.trim() ||
+    sampleInput.markdown?.trim() ||
+    samplePage.outline?.trim()
 
   // b. Infer schema (model-call build).
   const schema = await inferSchema(runId, suggestion, samplePage, sampleInput)
@@ -590,7 +584,7 @@ export async function buildCollection(
   try {
     // c. Generate extractor (model-call build).
     source = await codegen.send(
-      extractorPrompt(schema, samplePage, sampleInput, tavilyReference, extraContext),
+      extractorPrompt(schema, samplePage, sampleInput, cleanMarkdownReference, extraContext),
       "generate-extractor",
     )
     buildModelCalls++
@@ -604,7 +598,7 @@ export async function buildCollection(
     // e. Repair loop (each patch is a model-call build).
     while (!report.passed && repairCount < MAX_REPAIRS) {
       source = await codegen.send(
-        repairPrompt(source, schema, report, samplePage, tavilyReference),
+        repairPrompt(source, schema, report, samplePage, cleanMarkdownReference),
         `repair-extractor-${repairCount + 1}`,
       )
       buildModelCalls++

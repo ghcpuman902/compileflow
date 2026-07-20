@@ -8,8 +8,8 @@ export default async function LlmTestPage() {
 
   return (
     <TestLabShell
-      title="Gemini LLM Test"
-      description="Send orchestration prompts and inspect model output."
+      title="AI Gateway LLM Test"
+      description="Send orchestration prompts and inspect model output via Vercel AI Gateway."
       currentPath="/test/llm"
     >
       <ReadmePanel content={readme} />

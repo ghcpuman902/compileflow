@@ -9,14 +9,8 @@ const tools = [
     href: "/test/discover",
     name: "Discover → Build",
     summary:
-      "Two-stage pipeline: paste URLs, inspect structure, build Document or Collection.",
-    env: "GOOGLE_GENERATIVE_AI_API_KEY, TAVILY_API_KEY",
-  },
-  {
-    href: "/test/tavily",
-    name: "Tavily",
-    summary: "Live web search and grounded source retrieval.",
-    env: "TAVILY_API_KEY",
+      "Two-stage pipeline: paste URLs, inspect structure with agent-browser, build Document or Collection.",
+    env: "AI Gateway (OIDC on Vercel) or AI_GATEWAY_API_KEY",
   },
   {
     href: "/test/clickhouse",
@@ -26,9 +20,9 @@ const tools = [
   },
   {
     href: "/test/llm",
-    name: "Gemini LLM",
-    summary: "Orchestration and node-generation prompts.",
-    env: "GOOGLE_GENERATIVE_AI_API_KEY",
+    name: "AI Gateway LLM",
+    summary: "Orchestration and node-generation prompts via Vercel AI Gateway.",
+    env: "AI_GATEWAY_API_KEY or Vercel OIDC",
   },
 ]
 

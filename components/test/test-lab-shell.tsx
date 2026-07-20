@@ -5,9 +5,8 @@ import { cn } from "@/lib/utils"
 const testLinks = [
   { href: "/test", label: "Overview", exact: true },
   { href: "/test/discover", label: "Discover" },
-  { href: "/test/tavily", label: "Tavily" },
   { href: "/test/clickhouse", label: "ClickHouse" },
-  { href: "/test/llm", label: "Gemini LLM" },
+  { href: "/test/llm", label: "AI Gateway LLM" },
 ]
 
 export function TestLabShell({

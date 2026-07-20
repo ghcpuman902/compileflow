@@ -17,8 +17,6 @@
     "sandbox:snapshot": "tsx scripts/create-agent-browser-snapshot.ts"
   },
   "dependencies": {
-    "@ai-sdk/google": "^4.0.0",
-    "@ai-sdk/openai": "^4.0.0",
     "@clickhouse/client": "^1.22.0",
     "@cursor/sdk": "^1.0.21",
     "@extend-ai/react-xlsx": "0.13.0",

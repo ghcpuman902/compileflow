@@ -25,21 +25,11 @@
  * as its OWN `eval` invocation (single argv element = no tokenization) rather than
  * inside the batch.
  */
-import { execFile } from "child_process"
-import path from "path"
-import { promisify } from "util"
 import { hashKey } from "@/lib/cache/fs-cache"
-
-const execFileAsync = promisify(execFile)
-
-const AB_BIN = path.resolve(process.cwd(), "node_modules", ".bin", "agent-browser")
+import { runAgentBrowser } from "./browser-runtime"
 
 const QUICK_TIMEOUT_MS = 30_000
 const DEEP_TIMEOUT_MS = 60_000
-/** Auto-shutdown the background daemon after a run so it never lingers. */
-const IDLE_TIMEOUT_MS = "180000"
-/** Snapshots / eval payloads can be large; give execFile plenty of headroom. */
-const MAX_BUFFER = 16 * 1024 * 1024
 
 type AbEnvelope = { success: boolean; data: unknown; error: string | null }
 type AbBatchItem = {
@@ -49,38 +39,8 @@ type AbBatchItem = {
   result: unknown
 }
 
-/**
- * Parse CLI stdout into JSON defensively. The daemon sometimes prints a warning
- * line (e.g. "⚠ Daemon version mismatch detected, restarting...") before the
- * JSON payload, so we locate the first `{` or `[` and parse from there.
- */
-function parseJsonLoose(stdout: string): unknown {
-  const trimmed = stdout.trim()
-  try {
-    return JSON.parse(trimmed)
-  } catch {
-    const firstBrace = trimmed.indexOf("{")
-    const firstBracket = trimmed.indexOf("[")
-    const candidates = [firstBrace, firstBracket].filter((i) => i >= 0)
-    if (candidates.length === 0) {
-      throw new Error(`agent-browser: no JSON found in output: ${trimmed.slice(0, 200)}`)
-    }
-    const start = Math.min(...candidates)
-    return JSON.parse(trimmed.slice(start))
-  }
-}
-
-/**
- * Run the agent-browser CLI with the given args. `--json` is always appended.
- * Returns the parsed JSON (envelope object for normal commands, array for batch).
- */
 export async function runAB(args: string[], timeoutMs = QUICK_TIMEOUT_MS): Promise<unknown> {
-  const { stdout } = await execFileAsync(AB_BIN, [...args, "--json"], {
-    timeout: timeoutMs,
-    maxBuffer: MAX_BUFFER,
-    env: { ...process.env, AGENT_BROWSER_IDLE_TIMEOUT_MS: IDLE_TIMEOUT_MS },
-  })
-  return parseJsonLoose(stdout)
+  return runAgentBrowser(args, timeoutMs)
 }
 
 function asEnvelope(value: unknown): AbEnvelope {

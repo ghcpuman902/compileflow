@@ -42,3 +42,4 @@ next-env.d.ts
 # compiler runtime cache + generated outputs
 /.cache/
 /output/
+.vercel
