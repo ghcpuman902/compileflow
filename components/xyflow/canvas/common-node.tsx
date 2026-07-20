@@ -1,0 +1,264 @@
+"use client"
+
+import { memo, useMemo, useState, startTransition } from "react"
+import { NodeResizer, type NodeProps, useStore } from "@xyflow/react"
+import { Loader2, Play, Workflow } from "lucide-react"
+
+import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
+import {
+  BlenderInputSocket,
+  BlenderOutputSocket,
+} from "@/components/xyflow/canvas/blender-node-sockets"
+import {
+  flowBorderEmeraldDefault,
+  flowBorderEmeraldSelected,
+  flowNodeHint,
+  flowNodeIconButton,
+  flowNodeInput,
+  flowNodeShell,
+  flowResizerHandle,
+} from "@/lib/flow/node-chrome"
+import type { CommonNodeData } from "@/lib/flow/canvas-types"
+import { ensureClientEngineBootstrapped } from "@/lib/engine/bootstrap-client"
+import { getNodeDefinition, listNodeDefinitions } from "@/lib/engine/nodes/registry"
+import { socketColor, socketLabel } from "@/lib/engine/types/sockets"
+import { ADDABLE_COMMON_KINDS } from "@/lib/flow/connection-rules"
+import { compileCommonSubgraph } from "@/lib/engine/adapters/canvas"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { cn } from "@/lib/utils"
+import { runCommonWorkflowAction } from "@/app/actions/workflow"
+
+const DEFAULT_H = 200
+
+ensureClientEngineBootstrapped()
+
+export const CommonNode = memo(function CommonNode({
+  id,
+  data,
+  selected,
+}: NodeProps & { data: CommonNodeData }) {
+  const { updateNodeData } = useCompileFlow()
+  const [isRunning, setIsRunning] = useState(false)
+  const nodes = useStore((state) => state.nodes)
+  const edges = useStore((state) => state.edges)
+
+  const def = useMemo(() => {
+    ensureClientEngineBootstrapped()
+    return getNodeDefinition(data.engineKind)
+  }, [data.engineKind])
+
+  const kindOptions = useMemo(() => {
+    ensureClientEngineBootstrapped()
+    const all = listNodeDefinitions()
+    const preferred = ADDABLE_COMMON_KINDS.map(
+      (kind) => all.find((d) => d.kind === kind)!,
+    ).filter(Boolean)
+    return preferred.length > 0 ? preferred : all
+  }, [])
+
+  const handleKindChange = (engineKind: string) => {
+    const next = getNodeDefinition(engineKind)
+    startTransition(() => {
+      updateNodeData(id, () => ({
+        kind: "common",
+        engineKind,
+        config: { ...(next?.defaultConfig ?? {}) },
+        runState: "idle",
+        lastRunSummary: undefined,
+        lastDiagnostics: undefined,
+        lastOutputs: undefined,
+      }))
+    })
+  }
+
+  const handleConfigTextChange = (key: string, value: string) => {
+    startTransition(() => {
+      updateNodeData(id, (current) => {
+        const common = current as CommonNodeData
+        return {
+          ...common,
+          config: { ...common.config, [key]: value },
+        }
+      })
+    })
+  }
+
+  const handleRun = async () => {
+    setIsRunning(true)
+    updateNodeData(id, (current) => ({
+      ...(current as CommonNodeData),
+      runState: "running",
+    }))
+    try {
+      const graph = compileCommonSubgraph(nodes, edges, [id])
+      const result = await runCommonWorkflowAction({
+        graph,
+        sinkNodeId: id,
+      })
+      updateNodeData(id, (current) => ({
+        ...(current as CommonNodeData),
+        runState: result.ok ? "done" : "error",
+        lastRunSummary: result.summary,
+        lastDiagnostics: result.diagnostics,
+        lastOutputs: result.outputs,
+      }))
+    } catch (err) {
+      updateNodeData(id, (current) => ({
+        ...(current as CommonNodeData),
+        runState: "error",
+        lastRunSummary: err instanceof Error ? err.message : String(err),
+      }))
+    } finally {
+      setIsRunning(false)
+    }
+  }
+
+  const inputPorts = def?.inputs ?? []
+  const outputPorts = def?.outputs ?? []
+  const accent = def?.color ?? "#94a3b8"
+
+  return (
+    <div
+      className={flowNodeShell(selected, {
+        borderDefault: flowBorderEmeraldDefault,
+        borderSelected: flowBorderEmeraldSelected,
+      })}
+      style={{ width: "100%", height: "100%", minHeight: DEFAULT_H }}
+    >
+      <NodeResizer
+        isVisible={selected}
+        minWidth={240}
+        minHeight={DEFAULT_H}
+        lineStyle={{ border: `1px solid ${accent}55` }}
+        handleStyle={flowResizerHandle(accent)}
+      />
+
+      <div
+        className="flex shrink-0 items-center gap-2 border-b px-2.5 py-1.5"
+        style={{
+          borderColor: `${accent}33`,
+          background: `${accent}14`,
+        }}
+      >
+        <Workflow
+          className="size-3.5 shrink-0"
+          style={{ color: accent }}
+          aria-hidden
+        />
+        <span className="font-mono text-[10px] font-bold uppercase tracking-wide text-foreground">
+          {def?.label ?? data.engineKind}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          {isRunning ? (
+            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+          ) : (
+            <button
+              type="button"
+              onClick={handleRun}
+              className={flowNodeIconButton}
+              title="Run transform subgraph"
+              aria-label="Run transform subgraph"
+            >
+              <Play className="size-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-w-0 flex-1 flex-col gap-2 p-2">
+          <div className="flex flex-col gap-1">
+            <span className="font-mono text-[9px] uppercase text-muted-foreground">
+              Node
+            </span>
+            <Select value={data.engineKind} onValueChange={handleKindChange}>
+              <SelectTrigger className="nodrag nowheel h-7 bg-background px-2 font-mono text-[10px]">
+                <SelectValue placeholder="Kind" />
+              </SelectTrigger>
+              <SelectContent className="font-mono text-[10px]">
+                {kindOptions.map((option) => (
+                  <SelectItem key={option.kind} value={option.kind}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {data.engineKind === "text-input" ||
+          Object.prototype.hasOwnProperty.call(data.config, "text") ? (
+            <textarea
+              className={cn(flowNodeInput, "min-h-16")}
+              value={String(data.config.text ?? "")}
+              onChange={(event) =>
+                handleConfigTextChange("text", event.target.value)
+              }
+              placeholder="Text / HTML / CSV…"
+              aria-label="Node text config"
+            />
+          ) : null}
+
+          {data.engineKind === "html-to-markdown" ? (
+            <input
+              className={flowNodeInput}
+              value={String(data.config.baseUrl ?? "")}
+              onChange={(event) =>
+                handleConfigTextChange("baseUrl", event.target.value)
+              }
+              placeholder="baseUrl (optional)"
+              aria-label="Base URL"
+            />
+          ) : null}
+
+          {data.lastRunSummary ? (
+            <div className="rounded border border-border/60 bg-muted/20 p-1.5 font-mono text-[9px] text-muted-foreground">
+              {data.lastRunSummary}
+            </div>
+          ) : (
+            <span className={flowNodeHint}>
+              {def?.description ?? "Deterministic transform"}
+            </span>
+          )}
+
+          {data.lastDiagnostics && data.lastDiagnostics.length > 0 ? (
+            <ul className="max-h-16 space-y-0.5 overflow-y-auto font-mono text-[8px] text-amber-700 dark:text-amber-400">
+              {data.lastDiagnostics.slice(0, 4).map((d, i) => (
+                <li key={`${d.code}-${i}`}>
+                  [{d.severity}] {d.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        <div className="flex w-18 shrink-0 flex-col justify-center gap-1 border-l border-border/50 bg-muted/10 py-1.5">
+          {outputPorts.map((port) => (
+            <BlenderOutputSocket
+              key={port.id}
+              id={port.id}
+              label={port.label ?? socketLabel(port.type)}
+              color={socketColor(port.type)}
+              active
+            />
+          ))}
+        </div>
+      </div>
+
+      {inputPorts.map((port, index) => (
+        <BlenderInputSocket
+          key={port.id}
+          id={port.id}
+          label={port.label ?? socketLabel(port.type)}
+          color={socketColor(port.type)}
+          top={48 + index * 22}
+        />
+      ))}
+    </div>
+  )
+})

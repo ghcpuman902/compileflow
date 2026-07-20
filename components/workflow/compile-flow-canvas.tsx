@@ -48,6 +48,7 @@ import {
   type SpiderNodeData,
   type UrlNodeData,
   type LlmNodeData,
+  type CommonNodeData,
 } from "@/lib/flow/canvas-types"
 import {
   buildDiscoverSteps,
@@ -60,6 +61,8 @@ import {
   getConnectableTargetKinds,
   isAllowedConnection,
 } from "@/lib/flow/connection-rules"
+import { ensureClientEngineBootstrapped } from "@/lib/engine/bootstrap-client"
+import { getNodeDefinition } from "@/lib/engine/nodes/registry"
 import { selectionFromSuggestion } from "@/lib/workflow/discovery-intent"
 import { resolveOutput } from "@/lib/workflow/content-types"
 import type { Suggestion } from "@/lib/workflow/content-types"
@@ -133,6 +136,23 @@ const makeFlowNode = (
         } satisfies LlmNodeData,
         style: { width, height },
       }
+    case "common": {
+      ensureClientEngineBootstrapped()
+      const engineKind = "text-input"
+      const def = getNodeDefinition(engineKind)
+      return {
+        id,
+        type: "common",
+        position,
+        data: {
+          kind: "common",
+          engineKind,
+          config: { ...(def?.defaultConfig ?? {}) },
+          runState: "idle",
+        } satisfies CommonNodeData,
+        style: { width, height },
+      }
+    }
     default:
       return makeTextNode(position)
   }
@@ -801,11 +821,19 @@ const CompileFlowCanvasInner = () => {
       setNodes(nextNodes)
 
       if (pending) {
+        let targetHandle = "in"
+        if (kind === "common") {
+          ensureClientEngineBootstrapped()
+          const engineKind = (node.data as CommonNodeData).engineKind
+          const def = getNodeDefinition(engineKind)
+          targetHandle = def?.inputs[0]?.id ?? "in"
+        }
+
         const connection: Connection = {
           source: pending.source,
           sourceHandle: pending.sourceHandle,
           target: node.id,
-          targetHandle: "in",
+          targetHandle,
         }
 
         if (isAllowedConnection(connection, nextNodes)) {

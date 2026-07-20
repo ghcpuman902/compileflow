@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { AlignLeft, Sparkles, Table, Bot } from "lucide-react"
+import { AlignLeft, Sparkles, Table, Bot, Workflow } from "lucide-react"
 
 import type { FlowNodeKind } from "@/lib/flow/canvas-types"
 import { cn } from "@/lib/utils"
@@ -21,6 +21,14 @@ const ADDABLE_NODES: {
     icon: AlignLeft,
     color: "text-sky-600 dark:text-sky-400",
     accent: "hover:bg-sky-50 dark:hover:bg-sky-950/40",
+  },
+  {
+    id: "common",
+    label: "Transform",
+    description: "Typed deterministic nodes — split, parse, HTML→MD, CSV…",
+    icon: Workflow,
+    color: "text-emerald-600 dark:text-emerald-400",
+    accent: "hover:bg-emerald-50 dark:hover:bg-emerald-950/40",
   },
   {
     id: "llm",
@@ -82,8 +90,8 @@ export const AddNodeMenu = ({
     ? ADDABLE_NODES.filter((node) => allowedKinds.includes(node.id))
     : ADDABLE_NODES
 
-  const menuWidth = 260
-  const menuHeight = Math.min(220, 52 + visibleNodes.length * 52)
+  const menuWidth = 280
+  const menuHeight = Math.min(280, 52 + visibleNodes.length * 52)
   const cursorOffset = 12
   const left = Math.min(
     x + cursorOffset,

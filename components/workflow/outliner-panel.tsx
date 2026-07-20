@@ -21,6 +21,7 @@ import { getCachedRawPages, getChatSessions, type ChatSessionsResult } from "@/a
 
 const paletteItems = [
   { id: "url", label: "Text", hint: "Shift+A" },
+  { id: "common", label: "Transform", hint: "Shift+A · typed nodes" },
   { id: "llm", label: "LLM (Gemini)", hint: "Shift+A" },
   { id: "discover-factory", label: "Discover factory", hint: "Shift+A" },
   { id: "spider", label: "Spider", hint: "Spawned by discover" },

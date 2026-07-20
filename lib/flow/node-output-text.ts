@@ -3,6 +3,7 @@ import type {
   LlmNodeData,
   SpiderNodeData,
   UrlNodeData,
+  CommonNodeData,
 } from "@/lib/flow/canvas-types"
 import {
   type CollectionFormat,
@@ -109,6 +110,23 @@ export const resolveNodeOutputText = (
 
   if (sourceType === "llm") {
     return String((data as LlmNodeData).preview ?? "")
+  }
+
+  if (sourceType === "common") {
+    const common = data as CommonNodeData
+    if (common.lastOutputs) {
+      const handle = sourceHandle ?? Object.keys(common.lastOutputs)[0]
+      const value = handle ? common.lastOutputs[handle] : undefined
+      if (typeof value === "string") return value
+      if (value !== undefined) {
+        try {
+          return JSON.stringify(value, null, 2)
+        } catch {
+          return String(value)
+        }
+      }
+    }
+    return common.lastRunSummary ?? ""
   }
 
   const preview = (data as { preview?: unknown }).preview

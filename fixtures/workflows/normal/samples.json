@@ -1,0 +1,12 @@
+{
+  "text_multiline": "https://example.com/a\n\n  https://example.com/b  \nnot-a-url\nhttps://example.com/c\n",
+  "text_unicode": "Hello 世界 🎉\nCafé\n\n",
+  "html_basic": "<article><h1>Hello</h1><p>See <a href=\"/docs\">docs</a>.</p><ul><li>One</li><li>Two</li></ul><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><pre><code>const x = 1</code></pre></article>",
+  "records_small": [
+    { "id": "1", "title": "Alpha", "url": "https://example.com/1" },
+    { "id": "2", "title": "Beta", "url": "https://example.com/2" },
+    { "id": "3", "title": "Gamma", "url": "https://example.com/3" }
+  ],
+  "csv_hostile": "id,note\n1,\"hello, world\"\n2,\"line\nbreak\"\n3,\"quote \"\"here\"\"\"\n",
+  "json_array": "[{\"id\":1,\"name\":\"a\"},{\"id\":2,\"name\":\"b\"}]"
+}

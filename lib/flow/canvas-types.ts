@@ -6,7 +6,13 @@ import type {
   Suggestion,
 } from "@/lib/workflow/content-types"
 
-export type FlowNodeKind = "url" | "discover-factory" | "spider" | "preview" | "llm"
+export type FlowNodeKind =
+  | "url"
+  | "discover-factory"
+  | "spider"
+  | "preview"
+  | "llm"
+  | "common"
 
 export type ActivityStepStatus = "pending" | "running" | "complete" | "error"
 
@@ -139,12 +145,27 @@ export type LlmNodeData = {
   preview?: string
 }
 
+/** Deterministic typed transform from the engine node registry. */
+export type CommonNodeData = {
+  kind: "common"
+  /** Engine node kind, e.g. "split-lines", "parse-urls". */
+  engineKind: string
+  config: Record<string, unknown>
+  constants?: Record<string, unknown>
+  runState?: "idle" | "running" | "done" | "error"
+  lastRunSummary?: string
+  lastDiagnostics?: Array<{ severity: string; code: string; message: string }>
+  /** JSON-serializable preview of outputs after last run. */
+  lastOutputs?: Record<string, unknown>
+}
+
 export type FlowNodeData =
   | UrlNodeData
   | DiscoverFactoryData
   | SpiderNodeData
   | PreviewNodeData
   | LlmNodeData
+  | CommonNodeData
 
 export const NODE_DEFAULT_SIZE: Record<
   FlowNodeKind,
@@ -155,6 +176,7 @@ export const NODE_DEFAULT_SIZE: Record<
   spider: { width: 300, height: 220 },
   preview: { width: 360, height: 320 },
   llm: { width: 280, height: 240 },
+  common: { width: 280, height: 200 },
 }
 
 export const FACTORY_EXPANDED_HEIGHT = 420
