@@ -1,0 +1,40 @@
+# Architecture (current)
+
+Canonical user/pipeline behaviour: [pipeline.md](./pipeline.md).  
+Online Stage 2 + isolation: [infra/node-factory.md](./infra/node-factory.md).
+
+## Layers
+
+```text
+Browser canvas (React Flow)
+  → Next.js API routes
+      → Discover / study (agent-browser: local CLI or Sandbox Chrome)
+      → Node Factory (AI SDK ToolLoopAgent)  [target; legacy Cursor/Gemini still in /api/build]
+      → runExtractor (Node vm local | Vercel Sandbox)
+      → Freeze CompiledTool → Spider run (no LLM)
+```
+
+| Concern | Offline default | Online target |
+|---------|-----------------|---------------|
+| Inspect | Host `agent-browser` | Same CLI in Sandbox (+ `AGENT_BROWSER_SNAPSHOT_ID`) |
+| Codegen | Cursor SDK → Gemini | Node Factory (`lib/factory`) |
+| Extractor isolation | Node `vm` (prototype) | `@vercel/sandbox` |
+| Cache | `.cache/` filesystem | Blob/DB (not done yet) |
+| Auth | None | Later |
+
+Env switches: `EXECUTION_BACKEND`, `CODEGEN_BACKEND`, `INSPECT_BACKEND` — see `.env.example`.
+
+## Artefacts
+
+- **DiscoveryResult** / page inspections — Stage 1 shapes  
+- **CompiledTool** — frozen `run(input)` source + schema metadata  
+- **BuildArtifact** — preview, records, repair counts  
+- Canvas graph — XYFlow nodes/edges in `localStorage` (`compileflow:` prefix)
+
+Types live in `lib/workflow/content-types.ts`. Prefer a separate compile IR from canvas shape over time.
+
+## Capabilities
+
+`GET /api/runtime` and `listCapabilities()` advertise what this process can do (local CLI vs Sandbox vs factory). Deep Chrome inspect stays a first-class **offline / companion** capability.
+
+Hackathon-era role diagrams and IR sketches: [archive/hackathon/02-architecture-and-models.md](./archive/hackathon/02-architecture-and-models.md).
