@@ -221,6 +221,21 @@
     transform 120ms ease;
 }
 
+/* Center socket on the node border (half in, half out) — override RF's ±50% X shift */
+.react-flow__handle.flow-blender-socket-left {
+  top: 50% !important;
+  left: -6px !important;
+  right: auto !important;
+  transform: translateY(-50%) !important;
+}
+
+.react-flow__handle.flow-blender-socket-right {
+  top: 50% !important;
+  right: auto !important;
+  left: -6px !important;
+  transform: translateY(-50%) !important;
+}
+
 .react-flow__handle.flow-blender-socket:hover {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--flow-socket-color, #34d399) 40%, transparent);
 }
