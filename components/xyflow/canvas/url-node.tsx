@@ -53,6 +53,7 @@ export const UrlNode = memo(function UrlNode({
       className={flowNodeShell(selected, {
         borderDefault: flowBorderSkyDefault,
         borderSelected: flowBorderSkySelected,
+        clipContent: false,
       })}
       style={{ width: "100%", height: "100%", minHeight: DEFAULT_H }}
     >

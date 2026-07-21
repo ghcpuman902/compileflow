@@ -27,6 +27,7 @@ import {
   type FinalConnectionState,
   type Node,
   type OnConnectStartParams,
+  type Viewport,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 
@@ -69,10 +70,14 @@ import { selectionFromSuggestion } from "@/lib/workflow/discovery-intent"
 import { resolveOutput } from "@/lib/workflow/content-types"
 import type { Suggestion } from "@/lib/workflow/content-types"
 import type { DiscoverResponse } from "@/lib/workflow/pipeline-types"
-import { parseUrlLines, SAMPLE_CANNES_URLS } from "@/lib/workflow/sample-urls"
+import { parseUrlLines } from "@/lib/workflow/sample-urls"
 import { makeCanvasNodeId } from "@/lib/flow/canvas-id"
 import { useCanvasGraphPersistence } from "@/hooks/use-canvas-graph-persistence"
 import { useCanvasViewportPersistence } from "@/hooks/use-canvas-viewport-persistence"
+import {
+  useWorkspaceCanvas,
+  type AddNodeRequest,
+} from "@/components/workflow/workspace-canvas-context"
 
 const DEFAULT_MAX_INPUT_URLS = 25
 
@@ -166,20 +171,40 @@ const getNodeSize = (node: Node) => ({
   height: Number(node.style?.height ?? node.measured?.height ?? 160),
 })
 
-const CompileFlowCanvasInner = () => {
+const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const { resolvedTheme } = useTheme()
   const isDarkCanvas = resolvedTheme === "dark"
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([
-    makeTextNode({ x: 120, y: 160 }, SAMPLE_CANNES_URLS),
-  ])
+  const { setNodeCount, registerAddNodeHandler } = useWorkspaceCanvas()
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
   const { fitView, getNodes, getNode, screenToFlowPosition } = useReactFlow()
-  const {
-    defaultViewport,
-    handleViewportChange,
-  } = useCanvasViewportPersistence()
+  const [hydratedViewport, setHydratedViewport] = useState<
+    Viewport | undefined | null
+  >(null)
 
-  useCanvasGraphPersistence({ nodes, edges, setNodes, setEdges })
+  const handleHydrated = useCallback((viewport: Viewport | undefined) => {
+    setHydratedViewport(viewport)
+  }, [])
+
+  const { writer, persistenceEnabled } = useCanvasGraphPersistence({
+    workspaceId,
+    nodes,
+    edges,
+    setNodes,
+    setEdges,
+    onHydrated: handleHydrated,
+  })
+
+  const { defaultViewport, handleViewportChange } = useCanvasViewportPersistence({
+    writer,
+    persistenceEnabled,
+    hydratedViewport,
+  })
+
+  useEffect(() => {
+    setNodeCount(nodes.length)
+  }, [nodes.length, setNodeCount])
+
   const edgeReconnectSuccessful = useRef(true)
   const isPointerOverCanvas = useRef(false)
   const pointerScreenRef = useRef<{ x: number; y: number } | null>(null)
@@ -906,6 +931,38 @@ const CompileFlowCanvasInner = () => {
     })
   }, [openAddMenuAtScreen])
 
+  const addNodeAtCanvasCenter = useCallback(
+    (request?: AddNodeRequest) => {
+      if (!request?.kind) {
+        openAddMenuAtCanvasCenter()
+        return
+      }
+
+      const rect = canvasAreaRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const flowPos = screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      })
+      const node = makeFlowNode(request.kind, flowPos, {
+        engineKind:
+          request.kind === "common"
+            ? (request.engineKind ?? "text-input")
+            : undefined,
+      })
+      setNodes((current) => [
+        ...current.map((item) => ({ ...item, selected: false })),
+        { ...node, selected: true },
+      ])
+    },
+    [openAddMenuAtCanvasCenter, screenToFlowPosition, setNodes],
+  )
+
+  useEffect(() => {
+    registerAddNodeHandler(addNodeAtCanvasCenter)
+    return () => registerAddNodeHandler(null)
+  }, [addNodeAtCanvasCenter, registerAddNodeHandler])
+
   const handleCanvasMouseEnter = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       isPointerOverCanvas.current = true
@@ -1167,6 +1224,11 @@ const CompileFlowCanvasInner = () => {
           onMouseMove={handleCanvasMouseMove}
           onMouseLeave={handleCanvasMouseLeave}
         >
+          {!persistenceEnabled ? (
+            <div className="absolute inset-0 flex items-center justify-center font-mono text-xs text-muted-foreground">
+              Loading graph…
+            </div>
+          ) : (
           <ReactFlow
             className="react-flow-canvas"
             nodes={nodes}
@@ -1215,6 +1277,7 @@ const CompileFlowCanvasInner = () => {
               </div>
             </Panel>
           </ReactFlow>
+          )}
 
           {addMenu ? (
             <AddNodeMenu
@@ -1232,10 +1295,10 @@ const CompileFlowCanvasInner = () => {
   )
 }
 
-export const CompileFlowCanvas = () => {
+export const CompileFlowCanvas = ({ workspaceId }: { workspaceId: string }) => {
   return (
     <ReactFlowProvider>
-      <CompileFlowCanvasInner />
+      <CompileFlowCanvasInner workspaceId={workspaceId} />
     </ReactFlowProvider>
   )
 }

@@ -13,6 +13,7 @@ import { ChevronLeft, ChevronRight, Eye, Loader2 } from "lucide-react"
 
 import { PreviewViewer } from "@/components/xyflow/canvas/preview-viewer"
 import { useStudyPreview } from "@/components/xyflow/canvas/use-study-preview"
+import { useLlmPreviewContent } from "@/components/xyflow/canvas/use-llm-preview-content"
 import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
 import {
   Select,
@@ -33,7 +34,7 @@ import {
   flowResizerHandle,
 } from "@/lib/flow/node-chrome"
 import { cn } from "@/lib/utils"
-import type { PreviewNodeData, FlowNodeData } from "@/lib/flow/canvas-types"
+import type { PreviewNodeData, FlowNodeData, LlmNodeData } from "@/lib/flow/canvas-types"
 import { resolveNodeOutputText } from "@/lib/flow/node-output-text"
 import {
   applyPreviewMode,
@@ -109,6 +110,13 @@ export const PreviewNode = memo(function PreviewNode({
     return resolvePreviewContent(sourceType, nodeData, sourceHandle)
   }, [getNodeData, sourceHandle, sourceId, sourceNode?.data, sourceType])
 
+  const llmPreviewContent = useLlmPreviewContent(
+    sourceType === "llm"
+      ? ((sourceNode?.data as LlmNodeData | undefined) ??
+          (sourceId ? (getNodeData(sourceId) as LlmNodeData | null) : null))
+      : null,
+  )
+
   const studyPreview = useStudyPreview({
     mode,
     rawText,
@@ -116,6 +124,11 @@ export const PreviewNode = memo(function PreviewNode({
   })
 
   const previewContent = useMemo(() => {
+    if (sourceType === "llm") {
+      if (!mode || mode === "auto") return llmPreviewContent
+      return applyPreviewMode(mode, llmPreviewContent, rawText)
+    }
+
     if (isStudyPreviewMode(mode)) {
       if (studyPreview.content) return studyPreview.content
       if (studyPreview.error) {
@@ -133,7 +146,16 @@ export const PreviewNode = memo(function PreviewNode({
       }
     }
     return applyPreviewMode(mode, autoContent, rawText)
-  }, [autoContent, mode, rawText, studyPreview.content, studyPreview.error, studyPreview.loading])
+  }, [
+    autoContent,
+    llmPreviewContent,
+    mode,
+    rawText,
+    sourceType,
+    studyPreview.content,
+    studyPreview.error,
+    studyPreview.loading,
+  ])
 
   const hasPager = previewHasPager(previewContent)
   const itemCount = previewContent.items?.length ?? 0
@@ -171,6 +193,7 @@ export const PreviewNode = memo(function PreviewNode({
     <div
       className={flowNodeShell(selected, {
         borderSelected: flowBorderEmeraldSelected,
+        clipContent: false,
       })}
       style={{ width: "100%", height: "100%", minHeight: 220 }}
     >
@@ -204,6 +227,11 @@ export const PreviewNode = memo(function PreviewNode({
         </Select>
 
         {studyPreview.loading ? (
+          <Loader2 className="size-3 animate-spin text-emerald-600 dark:text-emerald-400" aria-hidden />
+        ) : null}
+
+        {sourceType === "llm" &&
+        (sourceNode?.data as LlmNodeData | undefined)?.streaming ? (
           <Loader2 className="size-3 animate-spin text-emerald-600 dark:text-emerald-400" aria-hidden />
         ) : null}
 

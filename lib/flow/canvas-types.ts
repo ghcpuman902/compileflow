@@ -143,6 +143,8 @@ export type LlmNodeData = {
   reasoningLevel: "none" | "low" | "high"
   outputMethod: "text" | "json"
   preview?: string
+  /** True while tokens are still streaming into preview. */
+  streaming?: boolean
 }
 
 /** Deterministic typed transform from the engine node registry. */

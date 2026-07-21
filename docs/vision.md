@@ -31,6 +31,6 @@ Blender-inspired node canvas (React Flow). Nodes = generated TS, trusted adapter
 |-----|------|
 | [pipeline.md](./pipeline.md) | Canonical Discover → Build → Freeze → Run |
 | [infra/node-factory.md](./infra/node-factory.md) | Stage 2 factory agent + Sandbox (not Eve) |
-| [infra/deploy.md](./infra/deploy.md) | Vercel link, env, deploy |
-| [roadmap.md](./roadmap.md) | Living product backlog |
-| [archive/hackathon/](./archive/hackathon/) | Frozen hackathon notes |
+| [infra/deploy.md](./infra/deploy.md) | Vercel (linked) — env & deploy |
+| [roadmap.md](./roadmap.md) | Living backlog — Phase 0 done |
+| [archive/hackathon/](./archive/hackathon/) | Frozen hackathon notes + migration log |

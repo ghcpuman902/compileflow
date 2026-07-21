@@ -156,6 +156,7 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
           extra: cn("border-2", flowDiscoverShell),
           borderDefault: flowBorderVioletDefault,
           borderSelected: flowBorderVioletSelected,
+          clipContent: false,
         }),
         isBusy && flowBorderVioletRunning,
         isDone && flowBorderVioletDone,

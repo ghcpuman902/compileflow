@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState, startTransition } from "react"
 import { Handle, NodeResizer, Position, type NodeProps, useNodeConnections, useStore } from "@xyflow/react"
-import { Bot, Loader2, Play } from "lucide-react"
+import { Bot, Loader2, Play, Square } from "lucide-react"
 
 import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
 import {
@@ -27,10 +27,11 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
-import { runGeminiAction } from "@/app/actions/llm"
+import { consumeTextStream } from "@/lib/flow/consume-text-stream"
 import { resolveNodeOutputText } from "@/lib/flow/node-output-text"
 
 const DEFAULT_H = 240
+const PREVIEW_SNIPPET_LINES = 6
 
 export const LlmNode = memo(function LlmNode({
   id,
@@ -41,8 +42,8 @@ export const LlmNode = memo(function LlmNode({
   const [editing, setEditing] = useState(false)
   const [promptValue, setPromptValue] = useState(data.prompt || "")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
   
-  // Track connections
   const connections = useNodeConnections({
     id,
     handleType: "target",
@@ -63,6 +64,12 @@ export const LlmNode = memo(function LlmNode({
     if (editing) textareaRef.current?.focus()
   }, [editing])
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
+
   const commitPrompt = () => {
     startTransition(() => {
       updateNodeData(id, (current) => ({ ...(current as LlmNodeData), prompt: promptValue }))
@@ -71,13 +78,31 @@ export const LlmNode = memo(function LlmNode({
   }
 
   const [isRunning, setIsRunning] = useState(false)
+
+  const handleStop = () => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setIsRunning(false)
+    updateNodeData(id, (current) => ({
+      ...(current as LlmNodeData),
+      streaming: false,
+    }))
+  }
   
   const handleRun = async () => {
-    if (!promptValue.trim()) return
+    if (!promptValue.trim() || isRunning) return
+
+    abortRef.current?.abort()
+    const abortController = new AbortController()
+    abortRef.current = abortController
 
     setIsRunning(true)
+    updateNodeData(id, (current) => ({
+      ...(current as LlmNodeData),
+      preview: "",
+      streaming: true,
+    }))
     
-    // Resolve from the authoritative graph ref so build/run records are always current.
     let inputText = ""
     if (sourceId) {
       const sourceType = getNodeType(sourceId) ?? sourceNode?.type ?? null
@@ -93,40 +118,78 @@ export const LlmNode = memo(function LlmNode({
     }
 
     try {
-      const result = await runGeminiAction({
-        prompt: promptValue,
-        inputText: inputText || "No input provided.",
-        modelType: data.modelType,
-        reasoningLevel: data.reasoningLevel,
-        outputMethod: data.outputMethod,
+      const response = await fetch("/api/llm/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: promptValue,
+          inputText: inputText || "No input provided.",
+          reasoningLevel: data.reasoningLevel,
+          outputMethod: data.outputMethod,
+        }),
+        signal: abortController.signal,
       })
 
-      if (result.success && result.text) {
+      const result = await consumeTextStream(response, {
+        signal: abortController.signal,
+        onChunk: (text) => {
+          updateNodeData(id, (current) => ({
+            ...(current as LlmNodeData),
+            preview: text,
+            streaming: true,
+          }))
+        },
+      })
+
+      if (result.ok) {
         updateNodeData(id, (current) => ({
           ...(current as LlmNodeData),
           preview: result.text,
+          streaming: false,
+        }))
+      } else if (result.error !== "Aborted") {
+        updateNodeData(id, (current) => ({
+          ...(current as LlmNodeData),
+          preview: `Error: ${result.error}`,
+          streaming: false,
         }))
       } else {
         updateNodeData(id, (current) => ({
           ...(current as LlmNodeData),
-          preview: `Error: ${result.error}`,
+          streaming: false,
         }))
       }
-    } catch (e) {
-      updateNodeData(id, (current) => ({
-        ...(current as LlmNodeData),
-        preview: `Error: ${String(e)}`,
-      }))
+    } catch (error) {
+      if (abortController.signal.aborted) {
+        updateNodeData(id, (current) => ({
+          ...(current as LlmNodeData),
+          streaming: false,
+        }))
+      } else {
+        updateNodeData(id, (current) => ({
+          ...(current as LlmNodeData),
+          preview: `Error: ${String(error)}`,
+          streaming: false,
+        }))
+      }
     } finally {
+      if (abortRef.current === abortController) {
+        abortRef.current = null
+      }
       setIsRunning(false)
     }
   }
+
+  const previewSnippet = data.preview
+    ? data.preview.split("\n").slice(0, PREVIEW_SNIPPET_LINES).join("\n")
+    : ""
 
   return (
     <div
       className={flowNodeShell(selected, {
         borderDefault: flowBorderVioletDefault,
         borderSelected: flowBorderVioletSelected,
+        clipContent: false,
       })}
       style={{ width: "100%", height: "100%", minHeight: DEFAULT_H }}
     >
@@ -144,13 +207,25 @@ export const LlmNode = memo(function LlmNode({
         
         <div className="ml-auto flex items-center gap-1">
           {isRunning ? (
-            <Loader2 className="size-3.5 animate-spin text-violet-500" />
+            <>
+              <Loader2 className="size-3.5 animate-spin text-violet-500" aria-hidden />
+              <button
+                type="button"
+                onClick={handleStop}
+                className={flowNodeIconButton}
+                title="Stop streaming"
+                aria-label="Stop streaming"
+              >
+                <Square className="size-3 fill-current" />
+              </button>
+            </>
           ) : (
             <button
               type="button"
               onClick={handleRun}
               className={flowNodeIconButton}
               title="Run Prompt"
+              aria-label="Run prompt"
             >
               <Play className="size-3.5" />
             </button>
@@ -237,11 +312,32 @@ export const LlmNode = memo(function LlmNode({
         )}
       </div>
 
-      {data.preview && (
-        <div className="border-t border-border/50 bg-emerald-50/50 p-2 dark:bg-emerald-950/20">
-          <span className="font-mono text-[9px] text-emerald-600/80 uppercase block mb-1">Preview output ready</span>
+      {(data.streaming || data.preview) ? (
+        <div
+          className={cn(
+            "border-t border-border/50 p-2",
+            data.streaming
+              ? "bg-violet-50/60 dark:bg-violet-950/20"
+              : "bg-emerald-50/50 dark:bg-emerald-950/20",
+          )}
+        >
+          <span
+            className={cn(
+              "font-mono text-[9px] uppercase block mb-1",
+              data.streaming
+                ? "text-violet-600/80 dark:text-violet-400/80"
+                : "text-emerald-600/80",
+            )}
+          >
+            {data.streaming ? "Streaming output" : "Preview output ready"}
+          </span>
+          {previewSnippet ? (
+            <pre className="max-h-24 overflow-hidden whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-foreground/75">
+              {previewSnippet}
+            </pre>
+          ) : null}
         </div>
-      )}
+      ) : null}
 
       <Handle
         type="target"

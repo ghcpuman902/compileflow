@@ -1,6 +1,10 @@
 # Hackathon archive
 
-Frozen notes from the tokens& Multiagents Hackathon (June 2026) and the one-time migration playbook. **Not** the live product spec — use `docs/vision.md`, `docs/pipeline.md`, and `docs/infra/` instead.
+Frozen notes from the tokens& Multiagents Hackathon (June 2026) and the one-time migration playbook.
+
+**Not** the live product spec — use [`docs/vision.md`](../../vision.md), [`docs/pipeline.md`](../../pipeline.md), and [`docs/infra/`](../../infra/) instead.
+
+**Phase 0 (repo cutover) is complete.** Open product work is tracked in [`docs/roadmap.md`](../../roadmap.md). The playbook below retains research / companion notes for Phases 1–3.
 
 | File | What it was |
 |------|-------------|
@@ -11,4 +15,4 @@ Frozen notes from the tokens& Multiagents Hackathon (June 2026) and the one-time
 | `05-todos-and-goals.md` | Hackathon SMART checklist (stale) |
 | `hackathon-submission-draft.md` | Devpost copy |
 | `plan-chat-history.md` | ClickHouse chat UI plan |
-| `MIGRATION.md` | Snapshot → product-repo playbook (this tree *is* the product repo now) |
+| `MIGRATION.md` | Snapshot → product-repo playbook + **Phase 0 completion log** |

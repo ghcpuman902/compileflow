@@ -33,8 +33,12 @@ See [`.env.example`](.env.example) for keys and runtime backends (`EXECUTION_BAC
 
 ## Deploy (Vercel)
 
-Step-by-step: **[`docs/infra/deploy.md`](docs/infra/deploy.md)**  
-(`vercel login` → `vercel link` → env → `vercel` / `vercel --prod`).
+Project is linked (`manglekuo-s-team/compileflow`). Ops detail: **[`docs/infra/deploy.md`](docs/infra/deploy.md)**.
+
+```bash
+pnpm dlx vercel          # preview
+pnpm dlx vercel --prod   # production
+```
 
 ---
 
@@ -52,7 +56,7 @@ Paste URLs → study (agent-browser) → criteria → write TS node
 | [`docs/architecture.md`](docs/architecture.md) | System layers |
 | [`docs/infra/node-factory.md`](docs/infra/node-factory.md) | Factory agent + Sandbox (not Eve) |
 | [`docs/infra/deploy.md`](docs/infra/deploy.md) | Vercel link & deploy |
-| [`docs/roadmap.md`](docs/roadmap.md) | Backlog |
+| [`docs/roadmap.md`](docs/roadmap.md) | Backlog (Phase 0 done) |
 | [`docs/archive/hackathon/`](docs/archive/hackathon/) | Frozen hackathon notes |
 
 ---

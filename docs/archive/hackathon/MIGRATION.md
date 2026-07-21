@@ -1,13 +1,35 @@
 # Migration playbook: hackathon snapshot → product repo
 
-Practical guide for moving **Agentic Workflow Compiler** (this repo) into a **new repository** while product work continues. This hackathon snapshot stays frozen for Devpost/history; the new repo is the ongoing product line.
+> **Status (2026-07-21): Phase 0 complete.** This file is archived history.  
+> Live product docs: [`docs/vision.md`](../../vision.md), [`docs/pipeline.md`](../../pipeline.md), [`docs/infra/`](../../infra/).  
+> Remaining work lives on [`docs/roadmap.md`](../../roadmap.md) (Phases 1–3 below).
+
+## Completion log
+
+| Item | Status | Notes |
+|------|--------|-------|
+| GitHub repo `ghcpuman902/compileflow` | Done | Remote `origin` on `main` |
+| Package / brand → CompileFlow | Done | `package.json` name `compileflow`; UI brand |
+| Docs restructure | Done | Flattened vs original plan: product specs at `docs/*.md` (not `docs/product/`); infra + archive as planned |
+| Vercel project link | Done | `.vercel` → `manglekuo-s-team/compileflow` |
+| First production deploy | Done | Canvas loads; `AI_GATEWAY_API_KEY` set for Preview + Production |
+| Archive hackathon / CONTEXT / playbook | Done | This directory |
+| Point hackathon snapshot README at this repo | Open | Edit on `agentic-workflow-compiler` when convenient |
+| Choose LICENSE | Open | README still says contact owner |
+| Phase 1 online MVP (Sandbox happy path) | Open | See roadmap |
+| Phase 2 companion | Open | |
+| Phase 3 Node Factory default / drop Cursor | Open | `lib/factory` exists; `/api/build` cutover not done |
+
+---
+
+Practical guide that was used to move **Agentic Workflow Compiler** into **CompileFlow**. The hackathon snapshot stays frozen for Devpost/history; **this** repo is the product line.
 
 | Reality | Meaning |
 |---------|---------|
-| **Prototype (this repo)** | Local Next.js app; Stage 2 build/repair leans on **Cursor Agent SDK** (`@cursor/sdk`) + Gemini fallback; `agent-browser` shells out on the machine running the server; in-process `vm` sandbox; local `.cache/` + optional ClickHouse. |
-| **Production target** | Vercel-hosted app + APIs; **Node Factory** (AI SDK ToolLoopAgent) + **Vercel Sandbox** for build/repair and untrusted extractors; **native companion** for local-only tools (ffmpeg, ImageMagick, Playwright / agent-browser, etc.). See [infra/node-factory.md](./infra/node-factory.md). Eve is inspiration only — not the Stage 2 framework. |
+| **Prototype (hackathon / local defaults)** | Stage 2 can still use **Cursor Agent SDK** + Gemini; host `agent-browser`; Node `vm`; filesystem `.cache/`. |
+| **Production target** | Vercel app + **Node Factory** (`lib/factory`) + **Vercel Sandbox**; companion for local-only tools. See [node-factory.md](../../infra/node-factory.md). |
 
-Do **not** treat Cursor CLI/SDK as the long-term execution backend. Plan to replace it after an online MVP is stable.
+Do **not** treat Cursor CLI/SDK as the long-term execution backend.
 
 ---
 
@@ -17,7 +39,7 @@ Current name (`agentic-workflow-compiler`) is accurate but long, hard to brand, 
 
 | Candidate | Rationale | Brand fit | Domain / npm notes |
 |-----------|-----------|-----------|-------------------|
-| **CompileFlow** | Matches the thesis (compile at build time, flow at run time). Already used as the localStorage prefix (`compileflow:graph:…` in `lib/flow/canvas-graph-storage.ts`). Listed first in `docs/01-overall-context.md`. | Strong: clear, technical, not generic “AI agent”. | Check `compileflow.com` / `.dev`; npm `@compileflow/*` or `compileflow`. Likely contested for exact domain — verify before locking. |
+| **CompileFlow** | Chosen product name. Canvas uses IndexedDB DB `compileflow` + `compileflow:activeWorkspaceId`. | Strong. | Verify domains before locking marketing. |
 | **Workflow Foundry** | Emphasizes forging durable artefacts (Spiders), not chatting. | Distinctive; slightly industrial. | Longer slug: `workflow-foundry`. Package scope `@foundry/…` is crowded; prefer `@wffoundry` or product-specific org. |
 | **Intent2Workflow** | Describes the product arc (intent → durable workflow). | Clear for SEO/docs; awkward as spoken brand. | Hyphenated repo `intent2workflow`; npm name may look like a library, not a product. |
 | **NodeForge** | Highlights the node editor + “forge then freeze” story. | Short; overlaps other “Forge” products. | Easy slug; trademark/search noise is the risk. |
@@ -352,12 +374,12 @@ Browser (React Flow canvas)
 
 ### 6.4 Phased delivery
 
-| Phase | Goal | Exit criteria |
-|-------|------|----------------|
-| **0. Migrate repo** | New GitHub + Vercel project, CompileFlow naming, docs structure, green `pnpm build`. | Preview URL loads canvas; secrets via Vercel env. |
-| **1. Stabilize online MVP** | Discover/Build/Run with **cloud-safe** paths; feature-flag Cursor SDK + host `agent-browser`. | Document path and/or Collection path work on Vercel with Gemini (or Cloud Agent) + Sandbox; no reliance on laptop Chrome for the happy path. |
-| **2. Companion MVP** | Pairing + telemetry + one local capability (e.g. `agent-browser` deep inspect **or** ffmpeg). | Job round-trip authenticated; capability gate visible in UI. |
-| **3. Replace Cursor CLI/SDK dependency** | Stage 2 uses **Node Factory** (AI SDK) as default; Cursor path removed or community/dev-only. | Build/repair quality parity on a fixed URL fixture set; `CURSOR_API_KEY` optional/absent in prod. |
+| Phase | Goal | Exit criteria | Status |
+|-------|------|----------------|--------|
+| **0. Migrate repo** | New GitHub + Vercel project, CompileFlow naming, docs structure, green `pnpm build`. | Preview/prod URL loads canvas; secrets via Vercel env. | **Done** (2026-07) |
+| **1. Stabilize online MVP** | Discover/Build/Run with **cloud-safe** paths; feature-flag Cursor SDK + host `agent-browser`. | Document and/or Collection path work on Vercel with AI Gateway + Sandbox; no laptop Chrome for happy path. | Open → [roadmap](../../roadmap.md) |
+| **2. Companion MVP** | Pairing + telemetry + one local capability (e.g. `agent-browser` or ffmpeg). | Job round-trip authenticated; capability gate in UI. | Open |
+| **3. Replace Cursor CLI/SDK** | Stage 2 uses **Node Factory** as default; Cursor path optional/dev-only. | Parity on fixed URL fixtures; `CURSOR_API_KEY` optional in prod. | Open (`lib/factory` scaffolded) |
 
 ---
 
@@ -365,29 +387,30 @@ Browser (React Flow canvas)
 
 ### Repo cutover
 
-- [ ] Create empty GitHub repo `compileflow`
-- [ ] Selective copy (exclude secrets, `node_modules`, `.next`, caches)
-- [ ] Rename package + brand strings
-- [ ] Restructure docs (§2)
-- [ ] `pnpm install` + `pnpm typecheck` + `pnpm build`
-- [ ] Link Vercel + set env + first preview deploy
-- [ ] Point hackathon README at new repo
+- [x] Create empty GitHub repo `compileflow`
+- [x] Selective copy (exclude secrets, `node_modules`, `.next`, caches)
+- [x] Rename package + brand strings
+- [x] Restructure docs (§2) — product specs at `docs/*.md`; see completion log
+- [x] `pnpm install` + typecheck/build (ongoing CI locally)
+- [x] Link Vercel + set env + first production deploy
+- [ ] Point hackathon README at new repo (on snapshot remote)
 - [ ] Choose LICENSE
 
 ### Do not do during agent-assisted migration
 
-- [ ] Do not commit `.env.local` or real API keys
-- [ ] Do not force-push the hackathon submission remote
-- [ ] Do not assume agents should start `pnpm dev` — humans run the app
-- [ ] Do not treat Cursor SDK or Node `vm` as production architecture
+- [x] Do not commit `.env.local` or real API keys — still holds
+- [x] Do not force-push the hackathon submission remote — still holds
+- [x] Do not assume agents should start `pnpm dev` — still holds
+- [x] Do not treat Cursor SDK or Node `vm` as production architecture — still holds
 
 ---
 
-## References (this snapshot)
+## References (live paths)
 
-- Product thesis: `docs/01-overall-context.md`
-- Canonical pipeline: `docs/06-two-stage-pipeline.md`
-- Architecture / IR sketches: `docs/02-architecture-and-models.md`
-- Public overview: `README.md`
-- Cursor Stage 2 adapter: `lib/build/cursor-agent.ts`
-- Canvas persistence: `lib/flow/canvas-graph-storage.ts` (prefix `compileflow:`)
+- Product thesis: [`docs/vision.md`](../../vision.md) (was `01-overall-context.md`)
+- Canonical pipeline: [`docs/pipeline.md`](../../pipeline.md) (was `06-two-stage-pipeline.md`)
+- Architecture: [`docs/architecture.md`](../../architecture.md) + archive `02-…`
+- Deploy / factory: [`docs/infra/`](../../infra/)
+- Public overview: [`README.md`](../../../README.md)
+- Cursor Stage 2 adapter (legacy): `lib/build/cursor-agent.ts`
+- Canvas persistence: `lib/flow/workspace-store.ts` (IndexedDB `compileflow`)

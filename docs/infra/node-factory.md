@@ -89,12 +89,12 @@ See `lib/factory/node-contract.ts`.
 
 ## Phased delivery (this repo)
 
-| Phase | Work |
-|-------|------|
-| **A — locked** | This decision doc; runtime facades; Sandbox dep |
-| **B — full-in browser** | agent-browser inside Sandbox + snapshot script |
-| **C — factory agent** | ToolLoopAgent + tools; replace Cursor-centric build loop |
-| **D — online MVP** | Vercel link, Blob/DB for cache, feature-flag host Chrome |
-| **E — auth / companion** | Sign-in; pair laptop for local-only tools |
+| Phase | Work | Status |
+|-------|------|--------|
+| **A — locked** | This decision doc; runtime facades; Sandbox dep | Done |
+| **B — full-in browser** | agent-browser inside Sandbox + snapshot script (`pnpm sandbox:snapshot`) | Scaffolded — soak + snapshot id still open |
+| **C — factory agent** | ToolLoopAgent + tools; replace Cursor-centric `/api/build` | Scaffolded in `lib/factory` — cutover open |
+| **D — online MVP** | Vercel link/deploy, Blob/DB for cache, feature-flag host Chrome | Link + deploy done; cache + Sandbox soak open |
+| **E — auth / companion** | Sign-in; pair laptop for local-only tools | Open |
 
-Auth stays **E**.
+Auth stays **E**. Living checklist: [roadmap.md](../roadmap.md).

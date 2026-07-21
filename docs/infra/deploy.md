@@ -1,6 +1,8 @@
 # Deploy on Vercel
 
-CompileFlow is this repo. Link and deploy from the project root.
+CompileFlow is this repo. The project is already linked: **`manglekuo-s-team/compileflow`** (see `.vercel/project.json`, gitignored).
+
+Use this guide to re-link on a new machine, manage env, or redeploy.
 
 ## Prerequisites
 

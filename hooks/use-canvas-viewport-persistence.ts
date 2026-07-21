@@ -1,60 +1,71 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useReactFlow, type Viewport } from "@xyflow/react"
 
 import {
-  createDebouncedCanvasViewportWriter,
   DEFAULT_CANVAS_VIEWPORT,
-  DEFAULT_WORKFLOW_ID,
   INITIAL_FIT_VIEW_OPTIONS,
-  readCanvasViewport,
 } from "@/lib/flow/canvas-viewport-storage"
+import type { DebouncedWorkspaceWriter } from "@/lib/flow/workspace-store"
 
-export const useCanvasViewportPersistence = (
-  workflowId = DEFAULT_WORKFLOW_ID,
-) => {
+type UseCanvasViewportPersistenceArgs = {
+  writer: DebouncedWorkspaceWriter
+  persistenceEnabled: boolean
+  /** Viewport loaded from the workspace record (may be undefined). */
+  hydratedViewport: Viewport | undefined | null
+}
+
+export const useCanvasViewportPersistence = ({
+  writer,
+  persistenceEnabled,
+  hydratedViewport,
+}: UseCanvasViewportPersistenceArgs) => {
   const { getViewport, fitView } = useReactFlow()
-  const writer = useMemo(
-    () => createDebouncedCanvasViewportWriter(workflowId),
-    [workflowId],
-  )
   const initialFitStartedRef = useRef(false)
+  const [ready, setReady] = useState(false)
 
-  const storedViewport = useMemo(
-    () => readCanvasViewport(workflowId),
-    [workflowId],
-  )
+  // Reset fit flag when workspace hydrate changes
+  useEffect(() => {
+    initialFitStartedRef.current = false
+    setReady(false)
+  }, [hydratedViewport])
 
-  const defaultViewport = storedViewport ?? DEFAULT_CANVAS_VIEWPORT
-  const shouldInitialFit = storedViewport === null
+  const defaultViewport = hydratedViewport ?? DEFAULT_CANVAS_VIEWPORT
+  const shouldInitialFit = hydratedViewport == null && persistenceEnabled
 
   useEffect(() => {
-    if (!shouldInitialFit || initialFitStartedRef.current) return
+    if (!persistenceEnabled) return
+    if (!shouldInitialFit) {
+      setReady(true)
+      return
+    }
+    if (initialFitStartedRef.current) return
     initialFitStartedRef.current = true
 
     void fitView(INITIAL_FIT_VIEW_OPTIONS).then(() => {
-      writer.schedule(getViewport())
+      writer.schedule({ viewport: getViewport() })
       writer.flush()
+      setReady(true)
     })
-  }, [fitView, getViewport, shouldInitialFit, writer])
+  }, [fitView, getViewport, persistenceEnabled, shouldInitialFit, writer])
 
   useEffect(() => {
+    if (!persistenceEnabled) return
     const handlePageHide = () => writer.flush()
 
     window.addEventListener("pagehide", handlePageHide)
     return () => {
       window.removeEventListener("pagehide", handlePageHide)
-      writer.flush()
-      writer.cancel()
     }
-  }, [writer])
+  }, [persistenceEnabled, writer])
 
   const handleViewportChange = useCallback(
     (viewport: Viewport) => {
-      writer.schedule(viewport)
+      if (!persistenceEnabled || !ready) return
+      writer.schedule({ viewport })
     },
-    [writer],
+    [persistenceEnabled, ready, writer],
   )
 
   return {

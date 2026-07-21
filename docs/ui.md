@@ -1,6 +1,8 @@
 # User Interface
 
-> Pipeline: [pipeline.md](./pipeline.md). The primary user action is *paste URLs → choose an output*, not designing a graph from scratch. The full node-editor workspace is a separate workstream.
+> **Status:** Stage 1 Discover Factory + Spider canvas is live. Pipeline: [pipeline.md](./pipeline.md).  
+> Persistence: IndexedDB workspaces ([architecture.md](./architecture.md)).  
+> Richer Blender-style chrome (outliner, etc.) is in progress in-app; the sections below still describe the intended discovery UX and metrics.
 
 ## Stage 1 UI: Paste URLs -> Discover
 

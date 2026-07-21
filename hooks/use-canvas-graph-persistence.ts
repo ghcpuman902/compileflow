@@ -1,45 +1,69 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useMemo, useState } from "react"
-import type { Edge, Node } from "@xyflow/react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import type { Edge, Node, Viewport } from "@xyflow/react"
 
 import { syncCanvasNodeCounter } from "@/lib/flow/canvas-id"
 import {
-  createDebouncedCanvasGraphWriter,
-  readCanvasGraph,
-} from "@/lib/flow/canvas-graph-storage"
-import { DEFAULT_WORKFLOW_ID } from "@/lib/flow/canvas-viewport-storage"
+  createDebouncedWorkspaceWriter,
+  getWorkspace,
+  type DebouncedWorkspaceWriter,
+} from "@/lib/flow/workspace-store"
 
 type UseCanvasGraphPersistenceArgs = {
+  workspaceId: string
   nodes: Node[]
   edges: Edge[]
   setNodes: React.Dispatch<React.SetStateAction<Node[]>>
   setEdges: React.Dispatch<React.SetStateAction<Edge[]>>
-  workflowId?: string
+  onHydrated?: (viewport: Viewport | undefined) => void
 }
 
 export const useCanvasGraphPersistence = ({
+  workspaceId,
   nodes,
   edges,
   setNodes,
   setEdges,
-  workflowId = DEFAULT_WORKFLOW_ID,
-}: UseCanvasGraphPersistenceArgs) => {
+  onHydrated,
+}: UseCanvasGraphPersistenceArgs): {
+  writer: DebouncedWorkspaceWriter
+  persistenceEnabled: boolean
+} => {
   const writer = useMemo(
-    () => createDebouncedCanvasGraphWriter(workflowId),
-    [workflowId],
+    () => createDebouncedWorkspaceWriter(workspaceId),
+    [workspaceId],
   )
   const [persistenceEnabled, setPersistenceEnabled] = useState(false)
+  const onHydratedRef = useRef(onHydrated)
+  onHydratedRef.current = onHydrated
 
-  useLayoutEffect(() => {
-    const stored = readCanvasGraph(workflowId)
-    if (stored) {
-      syncCanvasNodeCounter(stored.nodes.map((node) => node.id))
-      setNodes(stored.nodes)
-      setEdges(stored.edges)
+  useEffect(() => {
+    let cancelled = false
+    setPersistenceEnabled(false)
+    writer.cancel()
+
+    void getWorkspace(workspaceId).then((stored) => {
+      if (cancelled) return
+      if (stored) {
+        syncCanvasNodeCounter(stored.nodes.map((node) => node.id))
+        setNodes(stored.nodes)
+        setEdges(stored.edges)
+        onHydratedRef.current?.(stored.viewport)
+      } else {
+        setNodes([])
+        setEdges([])
+        onHydratedRef.current?.(undefined)
+      }
+      setPersistenceEnabled(true)
+    })
+
+    return () => {
+      cancelled = true
+      writer.flush()
+      writer.cancel()
     }
-    setPersistenceEnabled(true)
-  }, [setEdges, setNodes, workflowId])
+  }, [setEdges, setNodes, workspaceId, writer])
 
   useEffect(() => {
     if (!persistenceEnabled) return
@@ -56,4 +80,6 @@ export const useCanvasGraphPersistence = ({
       writer.cancel()
     }
   }, [writer])
+
+  return { writer, persistenceEnabled }
 }

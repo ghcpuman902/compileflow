@@ -29,7 +29,7 @@ Env switches: `EXECUTION_BACKEND`, `CODEGEN_BACKEND`, `INSPECT_BACKEND` — see 
 - **DiscoveryResult** / page inspections — Stage 1 shapes  
 - **CompiledTool** — frozen `run(input)` source + schema metadata  
 - **BuildArtifact** — preview, records, repair counts  
-- Canvas graph — XYFlow nodes/edges in `localStorage` (`compileflow:` prefix)
+- Canvas graph — XYFlow nodes/edges in **IndexedDB** (`compileflow` DB via `lib/flow/workspace-store.ts`); active workspace id in `localStorage` (`compileflow:activeWorkspaceId`)
 
 Types live in `lib/workflow/content-types.ts`. Prefer a separate compile IR from canvas shape over time.
 
