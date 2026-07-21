@@ -1,14 +1,25 @@
 "use client"
 
 import { memo, useMemo, useState, startTransition } from "react"
-import { NodeResizer, type NodeProps, useStore } from "@xyflow/react"
-import { Loader2, Play, Workflow } from "lucide-react"
+import {
+  NodeResizer,
+  type NodeProps,
+  useReactFlow,
+  useStore,
+} from "@xyflow/react"
+import { ChevronDown, Loader2, Play, Workflow } from "lucide-react"
 
 import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
 import {
   BlenderInputSocket,
   BlenderOutputSocket,
 } from "@/components/xyflow/canvas/blender-node-sockets"
+import { EngineNodePicker } from "@/components/xyflow/canvas/engine-node-picker"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import {
   flowBorderEmeraldDefault,
   flowBorderEmeraldSelected,
@@ -20,17 +31,10 @@ import {
 } from "@/lib/flow/node-chrome"
 import type { CommonNodeData } from "@/lib/flow/canvas-types"
 import { ensureClientEngineBootstrapped } from "@/lib/engine/bootstrap-client"
-import { getNodeDefinition, listNodeDefinitions } from "@/lib/engine/nodes/registry"
+import { getNodeDefinition } from "@/lib/engine/nodes/registry"
 import { socketColor, socketLabel } from "@/lib/engine/types/sockets"
-import { ADDABLE_COMMON_KINDS } from "@/lib/flow/connection-rules"
+import { filterEdgesForCommonKind } from "@/lib/flow/connection-rules"
 import { compileCommonSubgraph } from "@/lib/engine/adapters/canvas"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { runCommonWorkflowAction } from "@/app/actions/workflow"
 
@@ -44,7 +48,9 @@ export const CommonNode = memo(function CommonNode({
   selected,
 }: NodeProps & { data: CommonNodeData }) {
   const { updateNodeData } = useCompileFlow()
+  const { setEdges } = useReactFlow()
   const [isRunning, setIsRunning] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const nodes = useStore((state) => state.nodes)
   const edges = useStore((state) => state.edges)
 
@@ -53,17 +59,9 @@ export const CommonNode = memo(function CommonNode({
     return getNodeDefinition(data.engineKind)
   }, [data.engineKind])
 
-  const kindOptions = useMemo(() => {
-    ensureClientEngineBootstrapped()
-    const all = listNodeDefinitions()
-    const preferred = ADDABLE_COMMON_KINDS.map(
-      (kind) => all.find((d) => d.kind === kind)!,
-    ).filter(Boolean)
-    return preferred.length > 0 ? preferred : all
-  }, [])
-
   const handleKindChange = (engineKind: string) => {
     const next = getNodeDefinition(engineKind)
+    setPickerOpen(false)
     startTransition(() => {
       updateNodeData(id, () => ({
         kind: "common",
@@ -74,6 +72,7 @@ export const CommonNode = memo(function CommonNode({
         lastDiagnostics: undefined,
         lastOutputs: undefined,
       }))
+      setEdges((current) => filterEdgesForCommonKind(current, id, engineKind))
     })
   }
 
@@ -122,6 +121,9 @@ export const CommonNode = memo(function CommonNode({
   const inputPorts = def?.inputs ?? []
   const outputPorts = def?.outputs ?? []
   const accent = def?.color ?? "#94a3b8"
+  const showTextConfig =
+    data.engineKind === "text-input" ||
+    Object.prototype.hasOwnProperty.call(data.config, "text")
 
   return (
     <div
@@ -140,7 +142,7 @@ export const CommonNode = memo(function CommonNode({
       />
 
       <div
-        className="flex shrink-0 items-center gap-2 border-b px-2.5 py-1.5"
+        className="flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5"
         style={{
           borderColor: `${accent}33`,
           background: `${accent}14`,
@@ -151,9 +153,36 @@ export const CommonNode = memo(function CommonNode({
           style={{ color: accent }}
           aria-hidden
         />
-        <span className="font-mono text-[10px] font-bold uppercase tracking-wide text-foreground">
-          {def?.label ?? data.engineKind}
-        </span>
+
+        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="nodrag nowheel flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-black/5 dark:hover:bg-white/5"
+              aria-label="Change transform type"
+              title="Change transform type"
+            >
+              <span className="truncate font-mono text-[10px] font-bold uppercase tracking-wide text-foreground">
+                {def?.label ?? data.engineKind}
+              </span>
+              <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            side="bottom"
+            sideOffset={6}
+            className="z-200 w-auto border-0 bg-transparent p-0 shadow-none ring-0"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+          >
+            <EngineNodePicker
+              value={data.engineKind}
+              onSelect={handleKindChange}
+              compact
+            />
+          </PopoverContent>
+        </Popover>
+
         <div className="ml-auto flex items-center gap-1">
           {isRunning ? (
             <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
@@ -173,26 +202,7 @@ export const CommonNode = memo(function CommonNode({
 
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col gap-2 p-2">
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-[9px] uppercase text-muted-foreground">
-              Node
-            </span>
-            <Select value={data.engineKind} onValueChange={handleKindChange}>
-              <SelectTrigger className="nodrag nowheel h-7 bg-background px-2 font-mono text-[10px]">
-                <SelectValue placeholder="Kind" />
-              </SelectTrigger>
-              <SelectContent className="font-mono text-[10px]">
-                {kindOptions.map((option) => (
-                  <SelectItem key={option.kind} value={option.kind}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {data.engineKind === "text-input" ||
-          Object.prototype.hasOwnProperty.call(data.config, "text") ? (
+          {showTextConfig ? (
             <textarea
               className={cn(flowNodeInput, "min-h-16")}
               value={String(data.config.text ?? "")}

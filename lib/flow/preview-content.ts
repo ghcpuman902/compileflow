@@ -3,6 +3,7 @@ import type {
   LlmNodeData,
   SpiderNodeData,
   UrlNodeData,
+  CommonNodeData,
 } from "@/lib/flow/canvas-types"
 import type { PreviewMode } from "@/lib/flow/preview-modes"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
@@ -12,6 +13,9 @@ import {
   getSpiderOutputFamily,
 } from "@/lib/workflow/spider-output"
 import { serializeCollection } from "@/lib/workflow/serialize-records"
+import { ensureClientEngineBootstrapped } from "@/lib/engine/bootstrap-client"
+import { getNodeDefinition } from "@/lib/engine/nodes/registry"
+import type { SocketType } from "@/lib/engine/types/sockets"
 
 export type PreviewDisplayKind =
   | "table"
@@ -430,6 +434,72 @@ export const resolvePreviewFromSpider = (
   }
 }
 
+export const resolvePreviewFromCommon = (
+  common: CommonNodeData,
+  sourceHandle?: string | null,
+): PreviewContent => {
+  ensureClientEngineBootstrapped()
+  const def = getNodeDefinition(common.engineKind)
+  const handle =
+    sourceHandle ??
+    def?.outputs[0]?.id ??
+    (common.lastOutputs ? Object.keys(common.lastOutputs)[0] : undefined)
+
+  if (!common.lastOutputs || !handle || !(handle in common.lastOutputs)) {
+    return {
+      slice: {
+        kind: "text",
+        body:
+          common.runState === "running"
+            ? "Transform is running…"
+            : common.lastRunSummary
+              ? `${common.lastRunSummary}\n\nRun ▶ again after upstream changes, or connect a source and run.`
+              : "Run the transform (▶) to populate preview from this socket.",
+      },
+    }
+  }
+
+  const value = common.lastOutputs[handle]
+  const port = def?.outputs.find((p) => p.id === handle)
+  const socket: SocketType | undefined = port?.type
+  const title = port?.label ?? handle
+
+  if (socket?.semantic === "csv" && typeof value === "string") {
+    return { title, slice: { kind: "csv", body: value, title } }
+  }
+  if (socket?.semantic === "html" && typeof value === "string") {
+    return { title, slice: { kind: "html", html: value, title } }
+  }
+  if (socket?.semantic === "markdown" && typeof value === "string") {
+    return { title, slice: { kind: "text", body: value, title } }
+  }
+  if (socket?.semantic === "json") {
+    return { title, slice: valueToSlice(value, title) }
+  }
+  if (
+    socket?.semantic === "record" &&
+    socket.cardinality === "list" &&
+    Array.isArray(value)
+  ) {
+    return arrayToPreview(value, title)
+  }
+  if (
+    (socket?.semantic === "text" || socket?.semantic === "url") &&
+    socket.cardinality === "list" &&
+    Array.isArray(value)
+  ) {
+    const lines = value.map(String)
+    return arrayToPreview(lines, title)
+  }
+  if (typeof value === "string") {
+    return resolvePreviewFromText(value)
+  }
+  if (Array.isArray(value)) {
+    return arrayToPreview(value, title)
+  }
+  return { title, slice: valueToSlice(value, title) }
+}
+
 export const resolvePreviewContent = (
   sourceType: string | null | undefined,
   data: FlowNodeData | null,
@@ -439,7 +509,7 @@ export const resolvePreviewContent = (
     return {
       slice: {
         kind: "text",
-        body: "Connect a text or spider node to preview its output.",
+        body: "Connect a text, transform, or spider node to preview its output.",
       },
     }
   }
@@ -463,6 +533,10 @@ export const resolvePreviewContent = (
       }
     }
     return resolvePreviewFromText(preview)
+  }
+
+  if (sourceType === "common") {
+    return resolvePreviewFromCommon(data as CommonNodeData, sourceHandle)
   }
 
   return {

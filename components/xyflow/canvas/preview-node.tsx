@@ -244,7 +244,7 @@ export const PreviewNode = memo(function PreviewNode({
         {!sourceId ? (
           <div className="flex h-full items-center justify-center px-3 py-4">
             <span className={cn(flowNodeBody, "text-center")}>
-              Connect text or spider output, then pick a preview mode
+              Connect text, transform, or spider output, then pick a preview mode
             </span>
           </div>
         ) : activeSlice ? (

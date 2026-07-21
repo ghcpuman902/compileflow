@@ -30,7 +30,7 @@ import {
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 
-import { AddNodeMenu } from "@/components/xyflow/canvas/add-node-menu"
+import { AddNodeMenu, type AddNodeSelection } from "@/components/xyflow/canvas/add-node-menu"
 import {
   CompileFlowProvider,
   type CompileFlowActions,
@@ -58,8 +58,10 @@ import {
 } from "@/lib/flow/discover-activity"
 import {
   findEdgeToTargetHandle,
-  getConnectableTargetKinds,
+  getCompatibleSourceCandidates,
+  getCompatibleTargetCandidates,
   isAllowedConnection,
+  type ConnectionCandidate,
 } from "@/lib/flow/connection-rules"
 import { ensureClientEngineBootstrapped } from "@/lib/engine/bootstrap-client"
 import { getNodeDefinition } from "@/lib/engine/nodes/registry"
@@ -99,6 +101,7 @@ const makeTextNode = (
 const makeFlowNode = (
   kind: FlowNodeKind,
   position: { x: number; y: number },
+  options?: { engineKind?: string },
 ): Node => {
   const { width, height } = NODE_DEFAULT_SIZE[kind]
   const id = makeCanvasNodeId(kind === "discover-factory" ? "discover" : kind)
@@ -127,18 +130,18 @@ const makeFlowNode = (
         id,
         type: "llm",
         position,
-        data: { 
-          kind: "llm", 
-          prompt: "", 
-          modelType: "gemini", 
-          reasoningLevel: "none", 
-          outputMethod: "text" 
+        data: {
+          kind: "llm",
+          prompt: "",
+          modelType: "gemini",
+          reasoningLevel: "none",
+          outputMethod: "text",
         } satisfies LlmNodeData,
         style: { width, height },
       }
     case "common": {
       ensureClientEngineBootstrapped()
-      const engineKind = "text-input"
+      const engineKind = options?.engineKind ?? "text-input"
       const def = getNodeDefinition(engineKind)
       return {
         id,
@@ -191,9 +194,11 @@ const CompileFlowCanvasInner = () => {
     y: number
     flowPos: { x: number; y: number }
     pendingConnection?: {
-      source: string
-      sourceHandle: string | null
+      direction: "from-source" | "from-target"
+      nodeId: string
+      handleId: string | null
     }
+    candidates?: ConnectionCandidate[]
     allowedKinds?: FlowNodeKind[]
   } | null>(null)
   const canvasAreaRef = useRef<HTMLDivElement>(null)
@@ -809,10 +814,22 @@ const CompileFlowCanvasInner = () => {
   )
 
   const handleAddNode = useCallback(
-    (kind: FlowNodeKind) => {
+    (selection: AddNodeSelection) => {
       if (!addMenu) return
-      const node = makeFlowNode(kind, addMenu.flowPos)
+      const node = makeFlowNode(selection.kind, addMenu.flowPos, {
+        engineKind:
+          selection.kind === "common" ? selection.engineKind : undefined,
+      })
       const pending = addMenu.pendingConnection
+      const candidate = addMenu.candidates?.find((c) => {
+        if (selection.kind === "common") {
+          return (
+            c.canvasKind === "common" && c.engineKind === selection.engineKind
+          )
+        }
+        return c.canvasKind === selection.kind && !c.engineKind
+      })
+
       const nextNodes = [
         ...nodesRef.current.map((item) => ({ ...item, selected: false })),
         { ...node, selected: true },
@@ -820,21 +837,21 @@ const CompileFlowCanvasInner = () => {
 
       setNodes(nextNodes)
 
-      if (pending) {
-        let targetHandle = "in"
-        if (kind === "common") {
-          ensureClientEngineBootstrapped()
-          const engineKind = (node.data as CommonNodeData).engineKind
-          const def = getNodeDefinition(engineKind)
-          targetHandle = def?.inputs[0]?.id ?? "in"
-        }
-
-        const connection: Connection = {
-          source: pending.source,
-          sourceHandle: pending.sourceHandle,
-          target: node.id,
-          targetHandle,
-        }
+      if (pending && candidate) {
+        const connection: Connection =
+          pending.direction === "from-source"
+            ? {
+                source: pending.nodeId,
+                sourceHandle: pending.handleId,
+                target: node.id,
+                targetHandle: candidate.newNodeHandle,
+              }
+            : {
+                source: node.id,
+                sourceHandle: candidate.newNodeHandle,
+                target: pending.nodeId,
+                targetHandle: pending.handleId,
+              }
 
         if (isAllowedConnection(connection, nextNodes)) {
           setEdges((current) => {
@@ -842,11 +859,17 @@ const CompileFlowCanvasInner = () => {
               (edge) =>
                 !(
                   edge.target === connection.target &&
-                  (edge.targetHandle ?? null) === (connection.targetHandle ?? null)
+                  (edge.targetHandle ?? null) ===
+                    (connection.targetHandle ?? null)
                 ),
             )
             return addEdge(
-              { ...connection, style: edgeStyle, markerEnd, reconnectable: true },
+              {
+                ...connection,
+                style: edgeStyle,
+                markerEnd,
+                reconnectable: true,
+              },
               withoutTarget,
             )
           })
@@ -955,29 +978,59 @@ const CompileFlowCanvasInner = () => {
   const handleConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent, connectionState: FinalConnectionState) => {
       if (connectionState.isValid === true) return
-      if (connectionState.fromHandle?.type !== "source") return
-      if (!connectionState.fromNode) return
+      if (!connectionState.fromNode || !connectionState.fromHandle) return
 
-      const clientX = "clientX" in event ? event.clientX : event.touches[0]?.clientX
-      const clientY = "clientY" in event ? event.clientY : event.touches[0]?.clientY
+      const clientX =
+        "clientX" in event ? event.clientX : event.touches[0]?.clientX
+      const clientY =
+        "clientY" in event ? event.clientY : event.touches[0]?.clientY
       if (clientX == null || clientY == null) return
 
-      const sourceId = connectionState.fromNode.id
-      const sourceHandle = connectionState.fromHandle.id ?? null
-      const allowedKinds = getConnectableTargetKinds(
-        sourceId,
-        sourceHandle,
-        nodesRef.current,
-      ).filter((kind) => kind !== "spider")
+      const nodeId = connectionState.fromNode.id
+      const handleId = connectionState.fromHandle.id ?? null
+      const handleType = connectionState.fromHandle.type
 
-      if (allowedKinds.length === 0) return
+      let candidates: ConnectionCandidate[] = []
+      let pendingConnection:
+        | {
+            direction: "from-source" | "from-target"
+            nodeId: string
+            handleId: string | null
+          }
+        | undefined
+
+      if (handleType === "source") {
+        candidates = getCompatibleTargetCandidates(
+          nodeId,
+          handleId,
+          nodesRef.current,
+        )
+        pendingConnection = {
+          direction: "from-source",
+          nodeId,
+          handleId,
+        }
+      } else if (handleType === "target") {
+        candidates = getCompatibleSourceCandidates(
+          nodeId,
+          handleId,
+          nodesRef.current,
+        )
+        pendingConnection = {
+          direction: "from-target",
+          nodeId,
+          handleId,
+        }
+      }
+
+      if (candidates.length === 0 || !pendingConnection) return
 
       const menuState = {
         x: clientX,
         y: clientY,
         flowPos: screenToFlowPosition({ x: clientX, y: clientY }),
-        pendingConnection: { source: sourceId, sourceHandle },
-        allowedKinds,
+        pendingConnection,
+        candidates,
       }
 
       // Defer so onPaneClick from the same mouseup does not immediately dismiss the menu.
@@ -1157,7 +1210,7 @@ const CompileFlowCanvasInner = () => {
               <div className="rounded border border-border bg-background/85 px-2 py-1 backdrop-blur-sm">
               <span className="font-mono text-[9px] text-muted-foreground">
                 Shift+A&nbsp;add&nbsp;·&nbsp;X&nbsp;delete&nbsp;·&nbsp;F&nbsp;fit&nbsp;·&nbsp;.&nbsp;focus
-                ·&nbsp;drag output to empty to add&nbsp;·&nbsp;drag input to disconnect
+                ·&nbsp;drag output to empty to add&nbsp;·&nbsp;drag input to empty to add upstream
               </span>
               </div>
             </Panel>
@@ -1168,6 +1221,7 @@ const CompileFlowCanvasInner = () => {
               x={addMenu.x}
               y={addMenu.y}
               allowedKinds={addMenu.allowedKinds}
+              candidates={addMenu.candidates}
               onSelect={handleAddNode}
               onClose={() => setAddMenu(null)}
             />
