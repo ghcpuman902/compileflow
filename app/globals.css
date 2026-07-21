@@ -229,3 +229,28 @@
 .react-flow__handle.flow-blender-socket.valid {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--flow-socket-color, #34d399) 55%, transparent);
 }
+
+/* Flow node scroll: stable gutter, transparent narrow track, thick thumb */
+.flow-node-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent)
+    transparent;
+}
+
+.flow-node-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.flow-node-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.flow-node-scroll::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+}
+
+.flow-node-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+}

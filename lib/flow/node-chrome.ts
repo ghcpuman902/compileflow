@@ -7,10 +7,13 @@ export const flowNodeShell = (
     borderSelected?: string
     rounded?: "sm" | "md"
     extra?: string
+    /** Keep sockets visible above the card border. */
+    clipContent?: boolean
   },
 ) =>
   cn(
-    "flex flex-col overflow-hidden border bg-card text-card-foreground shadow-sm",
+    "relative flex flex-col border bg-card text-card-foreground shadow-sm",
+    options?.clipContent === false ? "overflow-visible" : "overflow-hidden",
     options?.rounded === "md" ? "rounded-md" : "rounded-sm",
     options?.extra,
     selected
@@ -18,6 +21,10 @@ export const flowNodeShell = (
           "border-primary/60 ring-1 ring-primary/10 shadow-sm")
       : (options?.borderDefault ?? "border-border"),
   )
+
+/** Scroll area for manually resized nodes: stable gutter, narrow transparent track, thick thumb. */
+export const flowNodeScrollArea =
+  "nodrag nowheel min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] flow-node-scroll"
 
 export const flowNodeBody = "font-mono text-[10px] text-muted-foreground"
 export const flowNodeBodyStrong = "font-mono text-[10px] font-medium text-foreground"

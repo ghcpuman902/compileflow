@@ -5,17 +5,17 @@ import { Handle, Position } from "@xyflow/react"
 
 import { cn } from "@/lib/utils"
 
+const SOCKET_SIZE = 12
+const SOCKET_BORDER = 2
+
 const blenderSocketStyle = (
   color: string,
   side: "left" | "right",
 ): CSSProperties => ({
-  top: "50%",
-  [side === "left" ? "left" : "right"]: -8,
-  transform: "translateY(-50%)",
-  width: 12,
-  height: 12,
+  width: SOCKET_SIZE,
+  height: SOCKET_SIZE,
   background: color,
-  border: "2px solid var(--flow-node-bg, var(--card))",
+  border: `${SOCKET_BORDER}px solid var(--flow-node-bg, var(--card))`,
   borderRadius: "9999px",
   ["--flow-socket-color" as string]: color,
 })
@@ -31,10 +31,10 @@ export const BlenderInputSocket = ({
   id = "in",
   label,
   color = "#a8a29e",
-  top = 28,
+  top = "50%",
 }: BlenderInputSocketProps) => (
   <div
-    className="pointer-events-none absolute z-10 flex -translate-y-1/2 items-center"
+    className="pointer-events-none absolute z-30 flex -translate-y-1/2 items-center"
     style={{ left: 0, top }}
   >
     <Handle
@@ -43,16 +43,10 @@ export const BlenderInputSocket = ({
       id={id}
       isConnectableStart
       title={label}
-      className="flow-blender-socket pointer-events-auto !relative !left-0 !top-0 !translate-none"
-      style={{
-        ...blenderSocketStyle(color, "left"),
-        position: "relative",
-        left: -8,
-        top: 0,
-        transform: "none",
-      }}
+      className="flow-blender-socket pointer-events-auto !absolute !left-0 !top-1/2 !-translate-x-1/2 !-translate-y-1/2"
+      style={blenderSocketStyle(color, "left")}
     />
-    <span className="pointer-events-none ml-1 select-none font-mono text-[8px] uppercase tracking-wide text-muted-foreground">
+    <span className="pointer-events-none ml-2 select-none font-mono text-[8px] uppercase tracking-wide text-muted-foreground">
       {label}
     </span>
   </div>
@@ -75,14 +69,22 @@ export const BlenderOutputSocket = ({
   disabled = false,
   onSelect,
 }: BlenderOutputSocketProps) => (
-  <div className="relative flex h-[1.625rem] shrink-0 items-center justify-end">
+  <div className="relative flex h-[1.625rem] w-0 shrink-0 items-center">
+    <Handle
+      type="source"
+      position={Position.Right}
+      id={id}
+      title={`${label} output`}
+      className="flow-blender-socket pointer-events-auto !absolute !right-0 !top-1/2 !translate-x-1/2 !-translate-y-1/2"
+      style={blenderSocketStyle(color, "right")}
+    />
     <button
       type="button"
       disabled={disabled}
       onClick={onSelect}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        "nodrag nowheel mr-1 max-w-[4rem] truncate text-right font-mono text-[9px] leading-none transition-colors",
+        "nodrag nowheel pointer-events-auto absolute left-2 top-1/2 max-w-[4.5rem] -translate-y-1/2 truncate whitespace-nowrap text-left font-mono text-[9px] leading-none transition-colors",
         active
           ? "font-semibold text-foreground"
           : "text-muted-foreground hover:text-foreground",
@@ -93,14 +95,6 @@ export const BlenderOutputSocket = ({
     >
       {label}
     </button>
-    <Handle
-      type="source"
-      position={Position.Right}
-      id={id}
-      title={`${label} output`}
-      className="flow-blender-socket"
-      style={blenderSocketStyle(color, "right")}
-    />
   </div>
 )
 
@@ -123,7 +117,7 @@ export const BlenderOutputRail = ({
   onSelectFormat,
 }: BlenderOutputRailProps) => (
   <div
-    className="flex w-[4.75rem] shrink-0 flex-col justify-center border-l border-border/50 bg-muted/15 py-1.5 dark:bg-black/10"
+    className="pointer-events-none absolute right-0 top-1/2 z-30 flex -translate-y-1/2 flex-col"
     aria-label="Output sockets"
   >
     {formats.map((item) => (

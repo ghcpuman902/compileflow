@@ -12,8 +12,9 @@ import { ChevronDown, Loader2, Play, Workflow } from "lucide-react"
 import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
 import {
   BlenderInputSocket,
-  BlenderOutputSocket,
+  BlenderOutputRail,
 } from "@/components/xyflow/canvas/blender-node-sockets"
+import { useFlowNodeLayout } from "@/components/xyflow/canvas/use-flow-node-layout"
 import { EngineNodePicker } from "@/components/xyflow/canvas/engine-node-picker"
 import {
   Popover,
@@ -26,6 +27,7 @@ import {
   flowNodeHint,
   flowNodeIconButton,
   flowNodeInput,
+  flowNodeScrollArea,
   flowNodeShell,
   flowResizerHandle,
 } from "@/lib/flow/node-chrome"
@@ -49,6 +51,10 @@ export const CommonNode = memo(function CommonNode({
 }: NodeProps & { data: CommonNodeData }) {
   const { updateNodeData } = useCompileFlow()
   const { setEdges } = useReactFlow()
+  const { shellRef, userSized, handleResizeStart } = useFlowNodeLayout(
+    id,
+    DEFAULT_H,
+  )
   const [isRunning, setIsRunning] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const nodes = useStore((state) => state.nodes)
@@ -127,11 +133,17 @@ export const CommonNode = memo(function CommonNode({
 
   return (
     <div
+      ref={shellRef}
       className={flowNodeShell(selected, {
         borderDefault: flowBorderEmeraldDefault,
         borderSelected: flowBorderEmeraldSelected,
+        clipContent: false,
       })}
-      style={{ width: "100%", height: "100%", minHeight: DEFAULT_H }}
+      style={{
+        width: "100%",
+        minHeight: DEFAULT_H,
+        ...(userSized ? { height: "100%" } : {}),
+      }}
     >
       <NodeResizer
         isVisible={selected}
@@ -139,6 +151,7 @@ export const CommonNode = memo(function CommonNode({
         minHeight={DEFAULT_H}
         lineStyle={{ border: `1px solid ${accent}55` }}
         handleStyle={flowResizerHandle(accent)}
+        onResizeStart={handleResizeStart}
       />
 
       <div
@@ -200,8 +213,12 @@ export const CommonNode = memo(function CommonNode({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        <div className="relative flex min-w-0 flex-1 flex-col gap-2 p-2">
+      <div
+        className={cn(
+          userSized ? flowNodeScrollArea : "",
+          "flex w-full flex-col gap-2 p-2",
+        )}
+      >
           {showTextConfig ? (
             <textarea
               className={cn(flowNodeInput, "min-h-16")}
@@ -245,20 +262,16 @@ export const CommonNode = memo(function CommonNode({
               ))}
             </ul>
           ) : null}
-        </div>
-
-        <div className="flex w-18 shrink-0 flex-col justify-center gap-1 border-l border-border/50 bg-muted/10 py-1.5">
-          {outputPorts.map((port) => (
-            <BlenderOutputSocket
-              key={port.id}
-              id={port.id}
-              label={port.label ?? socketLabel(port.type)}
-              color={socketColor(port.type)}
-              active
-            />
-          ))}
-        </div>
       </div>
+
+      <BlenderOutputRail
+        formats={outputPorts.map((port) => ({
+          id: port.id,
+          label: port.label ?? socketLabel(port.type),
+          color: socketColor(port.type),
+          formatKey: port.id,
+        }))}
+      />
 
       {inputPorts.map((port, index) => (
         <BlenderInputSocket
