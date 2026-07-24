@@ -24,8 +24,10 @@ import {
   useReactFlow,
   type Connection,
   type Edge,
+  type EdgeChange,
   type FinalConnectionState,
   type Node,
+  type NodeChange,
   type OnConnectStartParams,
   type Viewport,
 } from "@xyflow/react"
@@ -72,6 +74,31 @@ import type { Suggestion } from "@/lib/workflow/content-types"
 import type { DiscoverResponse } from "@/lib/workflow/pipeline-types"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
 import { makeCanvasNodeId } from "@/lib/flow/canvas-id"
+import {
+  createCanvasHistory,
+  pushSnapshot,
+  redoCanvasHistory,
+  undoCanvasHistory,
+  type CanvasHistory,
+} from "@/lib/flow/canvas-history"
+import {
+  PASTE_OFFSET,
+  clipboardBounds,
+  collectClipboardPayload,
+  getCanvasClipboard,
+  materializeClipboardPayload,
+  setCanvasClipboard,
+  type CanvasClipboardPayload,
+} from "@/lib/flow/canvas-clipboard"
+import {
+  collectSpiderRunIds,
+  parseWorkspaceExport,
+  serializeWorkspaceExport,
+  workspaceExportFilename,
+} from "@/lib/flow/workspace-transfer"
+import { createWorkspace } from "@/lib/flow/workspace-store"
+import type { CompiledTool } from "@/lib/workflow/content-types"
+import { ShortcutHelpDialog } from "@/components/workflow/shortcut-help-dialog"
 import { useCanvasGraphPersistence } from "@/hooks/use-canvas-graph-persistence"
 import { useCanvasViewportPersistence } from "@/hooks/use-canvas-viewport-persistence"
 import {
@@ -174,19 +201,27 @@ const getNodeSize = (node: Node) => ({
 const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const { resolvedTheme } = useTheme()
   const isDarkCanvas = resolvedTheme === "dark"
-  const { setNodeCount, registerAddNodeHandler } = useWorkspaceCanvas()
+  const {
+    setNodeCount,
+    registerAddNodeHandler,
+    setActiveWorkspaceId,
+    bumpWorkspacesRevision,
+    activeWorkspaceTitle,
+  } = useWorkspaceCanvas()
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
-  const { fitView, getNodes, getNode, screenToFlowPosition } = useReactFlow()
+  const { fitView, getNodes, getNode, getViewport, screenToFlowPosition } =
+    useReactFlow()
   const [hydratedViewport, setHydratedViewport] = useState<
     Viewport | undefined | null
   >(null)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const handleHydrated = useCallback((viewport: Viewport | undefined) => {
     setHydratedViewport(viewport)
   }, [])
 
-  const { writer, persistenceEnabled } = useCanvasGraphPersistence({
+  const { writer, persistenceEnabled, saveState } = useCanvasGraphPersistence({
     workspaceId,
     nodes,
     edges,
@@ -213,6 +248,68 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const edgesRef = useRef(edges)
   nodesRef.current = nodes
   edgesRef.current = edges
+
+  // ----- Undo/redo history (structural changes only) -----
+  const historyRef = useRef<CanvasHistory>(createCanvasHistory())
+  const snapshotGuardRef = useRef(false)
+
+  /**
+   * Record the current graph BEFORE a structural mutation. Deduped within the
+   * same tick so a delete that removes nodes + connected edges is one entry.
+   */
+  const takeSnapshot = useCallback(() => {
+    if (snapshotGuardRef.current) return
+    snapshotGuardRef.current = true
+    window.setTimeout(() => {
+      snapshotGuardRef.current = false
+    }, 0)
+    historyRef.current = pushSnapshot(historyRef.current, {
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+    })
+  }, [])
+
+  const handleUndo = useCallback(() => {
+    const result = undoCanvasHistory(historyRef.current, {
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+    })
+    if (!result) return
+    historyRef.current = result.history
+    setNodes(result.snapshot.nodes)
+    setEdges(result.snapshot.edges)
+  }, [setEdges, setNodes])
+
+  const handleRedo = useCallback(() => {
+    const result = redoCanvasHistory(historyRef.current, {
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+    })
+    if (!result) return
+    historyRef.current = result.history
+    setNodes(result.snapshot.nodes)
+    setEdges(result.snapshot.edges)
+  }, [setEdges, setNodes])
+
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<Node>[]) => {
+      if (changes.some((change) => change.type === "remove")) takeSnapshot()
+      onNodesChange(changes)
+    },
+    [onNodesChange, takeSnapshot],
+  )
+
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange<Edge>[]) => {
+      if (changes.some((change) => change.type === "remove")) takeSnapshot()
+      onEdgesChange(changes)
+    },
+    [onEdgesChange, takeSnapshot],
+  )
+
+  const handleNodeDragStart = useCallback(() => {
+    takeSnapshot()
+  }, [takeSnapshot])
 
   const [addMenu, setAddMenu] = useState<{
     x: number
@@ -589,6 +686,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       const spiderId = factoryData.spiderNodeId
       const flowPosition = screenToFlowPosition(screenPosition)
 
+      takeSnapshot()
+
       const spiderNode: Node = {
         id: spiderId,
         type: "spider",
@@ -647,7 +746,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         })
       }
     },
-    [screenToFlowPosition, setEdges, setNodes],
+    [screenToFlowPosition, setEdges, setNodes, takeSnapshot],
   )
 
   const runDiscoverFactory = useCallback(
@@ -860,6 +959,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         { ...node, selected: true },
       ]
 
+      takeSnapshot()
       setNodes(nextNodes)
 
       if (pending && candidate) {
@@ -903,7 +1003,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
       setAddMenu(null)
     },
-    [addMenu, setNodes, setEdges],
+    [addMenu, setNodes, setEdges, takeSnapshot],
   )
 
   const openAddMenuAtScreen = useCallback(
@@ -950,12 +1050,13 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             ? (request.engineKind ?? "text-input")
             : undefined,
       })
+      takeSnapshot()
       setNodes((current) => [
         ...current.map((item) => ({ ...item, selected: false })),
         { ...node, selected: true },
       ])
     },
-    [openAddMenuAtCanvasCenter, screenToFlowPosition, setNodes],
+    [openAddMenuAtCanvasCenter, screenToFlowPosition, setNodes, takeSnapshot],
   )
 
   useEffect(() => {
@@ -998,6 +1099,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     (connection: Connection) => {
       if (!isAllowedConnection(connection, nodesRef.current)) return
 
+      takeSnapshot()
       setEdges((current) => {
         const withoutTarget = current.filter(
           (edge) =>
@@ -1012,24 +1114,24 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         )
       })
     },
-    [setEdges],
+    [setEdges, takeSnapshot],
   )
 
   const handleConnectStart = useCallback(
     (_event: MouseEvent | TouchEvent, params: OnConnectStartParams) => {
       if (params.handleType !== "target" || !params.nodeId) return
 
-      setEdges((current) => {
-        const existing = findEdgeToTargetHandle(
-          current,
-          params.nodeId!,
-          params.handleId,
-        )
-        if (!existing) return current
-        return current.filter((edge) => edge.id !== existing.id)
-      })
+      const existing = findEdgeToTargetHandle(
+        edgesRef.current,
+        params.nodeId,
+        params.handleId,
+      )
+      if (!existing) return
+
+      takeSnapshot()
+      setEdges((current) => current.filter((edge) => edge.id !== existing.id))
     },
-    [setEdges],
+    [setEdges, takeSnapshot],
   )
 
   const handleConnectEnd = useCallback(
@@ -1105,6 +1207,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       if (!isAllowedConnection(newConnection, nodesRef.current)) return
 
       edgeReconnectSuccessful.current = true
+      takeSnapshot()
       setEdges((current) => {
         const withoutTarget = current.filter(
           (edge) =>
@@ -1128,7 +1231,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         )
       })
     },
-    [setEdges],
+    [setEdges, takeSnapshot],
   )
 
   const handleIsValidConnection = useCallback(
@@ -1149,17 +1252,186 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const handleReconnectEnd = useCallback(
     (_event: MouseEvent | TouchEvent, edge: Edge) => {
       if (!edgeReconnectSuccessful.current) {
+        takeSnapshot()
         setEdges((current) => current.filter((item) => item.id !== edge.id))
       }
       edgeReconnectSuccessful.current = true
     },
-    [setEdges],
+    [setEdges, takeSnapshot],
+  )
+
+  /** Paste (or duplicate) a clipboard payload onto the canvas. */
+  const pasteClipboard = useCallback(
+    (payload: CanvasClipboardPayload, options?: { atPointer?: boolean }) => {
+      let offset = { x: PASTE_OFFSET, y: PASTE_OFFSET }
+      if (
+        options?.atPointer &&
+        isPointerOverCanvas.current &&
+        pointerScreenRef.current
+      ) {
+        const bounds = clipboardBounds(payload.nodes)
+        if (bounds) {
+          const flowPos = screenToFlowPosition(pointerScreenRef.current)
+          offset = { x: flowPos.x - bounds.x, y: flowPos.y - bounds.y }
+        }
+      }
+
+      const { nodes: newNodes, edges: newEdges } = materializeClipboardPayload(
+        payload,
+        offset,
+      )
+      if (newNodes.length === 0) return
+
+      takeSnapshot()
+      setNodes((current) => [
+        ...current.map((node) => ({ ...node, selected: false })),
+        ...newNodes,
+      ])
+      if (newEdges.length > 0) {
+        setEdges((current) => [...current, ...newEdges])
+      }
+    },
+    [screenToFlowPosition, setEdges, setNodes, takeSnapshot],
+  )
+
+  const copySelection = useCallback(() => {
+    const payload = collectClipboardPayload(nodesRef.current, edgesRef.current)
+    if (!payload) return false
+    setCanvasClipboard(payload)
+    return true
+  }, [])
+
+  const duplicateSelection = useCallback(() => {
+    const payload = collectClipboardPayload(nodesRef.current, edgesRef.current)
+    if (!payload) return
+    pasteClipboard(payload)
+  }, [pasteClipboard])
+
+  /** Download the workspace (graph + frozen spider tools) as a JSON file. */
+  const handleExportWorkspace = useCallback(async () => {
+    const runIds = collectSpiderRunIds(nodesRef.current)
+    const tools: Record<string, CompiledTool> = {}
+    await Promise.all(
+      runIds.map(async (runId) => {
+        try {
+          const response = await fetch(
+            `/api/spider/tool?runId=${encodeURIComponent(runId)}`,
+          )
+          if (!response.ok) return
+          const payload = (await response.json()) as { tool?: CompiledTool }
+          if (payload.tool) tools[runId] = payload.tool
+        } catch {
+          // Tool stays server-side only; the graph still exports.
+        }
+      }),
+    )
+
+    const file = serializeWorkspaceExport(
+      {
+        title: activeWorkspaceTitle,
+        nodes: nodesRef.current,
+        edges: edgesRef.current,
+        viewport: getViewport(),
+      },
+      tools,
+    )
+
+    const blob = new Blob([JSON.stringify(file, null, 2)], {
+      type: "application/json",
+    })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement("a")
+    anchor.href = url
+    anchor.download = workspaceExportFilename(activeWorkspaceTitle)
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }, [activeWorkspaceTitle, getViewport])
+
+  /** Import a workspace export file into a NEW workspace and switch to it. */
+  const handleImportWorkspaceFile = useCallback(
+    async (file: File) => {
+      const parsed = parseWorkspaceExport(await file.text())
+      if (!parsed.ok) {
+        window.alert(`Import failed: ${parsed.error}`)
+        return
+      }
+
+      // Restore frozen tools so imported spiders can run without a rebuild.
+      await Promise.all(
+        Object.entries(parsed.file.tools).map(([runId, tool]) =>
+          fetch("/api/spider/tool", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ runId, tool }),
+          }).catch(() => undefined),
+        ),
+      )
+
+      const created = await createWorkspace({
+        title: parsed.file.title,
+        nodes: parsed.file.nodes,
+        edges: parsed.file.edges,
+        viewport: parsed.file.viewport,
+      })
+      bumpWorkspacesRevision()
+      setActiveWorkspaceId(created.id)
+    },
+    [bumpWorkspacesRevision, setActiveWorkspaceId],
   )
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      const tag = (event.target as HTMLElement).tagName
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return
+      const target = event.target as HTMLElement
+      const tag = target.tagName
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target.isContentEditable
+      ) {
+        return
+      }
+
+      const isMod = event.metaKey || event.ctrlKey
+
+      if (isMod && (event.key === "z" || event.key === "Z")) {
+        event.preventDefault()
+        if (event.shiftKey) {
+          handleRedo()
+        } else {
+          handleUndo()
+        }
+        return
+      }
+
+      if (isMod && (event.key === "c" || event.key === "C")) {
+        // Let native copy win when the user has text selected.
+        if (window.getSelection()?.toString()) return
+        if (copySelection()) event.preventDefault()
+        return
+      }
+
+      if (isMod && (event.key === "v" || event.key === "V")) {
+        const payload = getCanvasClipboard()
+        if (!payload) return
+        event.preventDefault()
+        pasteClipboard(payload, { atPointer: true })
+        return
+      }
+
+      if (isMod && (event.key === "d" || event.key === "D")) {
+        event.preventDefault()
+        duplicateSelection()
+        return
+      }
+
+      if (isMod) return
+
+      if (event.key === "?") {
+        event.preventDefault()
+        setHelpOpen(true)
+        return
+      }
 
       if (event.shiftKey && (event.key === "A" || event.key === "a")) {
         event.preventDefault()
@@ -1184,7 +1456,16 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
     window.addEventListener("keydown", handleKey)
     return () => window.removeEventListener("keydown", handleKey)
-  }, [fitView, getNodes, openAddMenuAtPointer])
+  }, [
+    copySelection,
+    duplicateSelection,
+    fitView,
+    getNodes,
+    handleRedo,
+    handleUndo,
+    openAddMenuAtPointer,
+    pasteClipboard,
+  ])
 
   const actions = useMemo<CompileFlowActions>(
     () => ({
@@ -1214,7 +1495,11 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       <div className="absolute inset-0 flex flex-col bg-muted/30">
         <CompileFlowToolbar
           nodeCount={nodes.length}
+          saveState={saveState}
           onAddNode={openAddMenuAtCanvasCenter}
+          onExport={() => void handleExportWorkspace()}
+          onImportFile={(file) => void handleImportWorkspaceFile(file)}
+          onOpenHelp={() => setHelpOpen(true)}
         />
 
         <div
@@ -1234,8 +1519,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             nodes={nodes}
             edges={edges}
             nodeTypes={canvasNodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
+            onNodesChange={handleNodesChange}
+            onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
             onConnectStart={handleConnectStart}
             onConnectEnd={handleConnectEnd}
@@ -1244,6 +1529,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             onReconnectEnd={handleReconnectEnd}
             isValidConnection={handleIsValidConnection}
             edgesReconnectable
+            onNodeDragStart={handleNodeDragStart}
             onNodeDragStop={handleNodeDragStop}
             onPaneClick={handlePaneClick}
             onPaneContextMenu={handlePaneContextMenu}
@@ -1271,8 +1557,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             <Panel position="bottom-left">
               <div className="rounded border border-border bg-background/85 px-2 py-1 backdrop-blur-sm">
               <span className="font-mono text-[9px] text-muted-foreground">
-                Shift+A&nbsp;add&nbsp;·&nbsp;X&nbsp;delete&nbsp;·&nbsp;F&nbsp;fit&nbsp;·&nbsp;.&nbsp;focus
-                ·&nbsp;drag output to empty to add&nbsp;·&nbsp;drag input to empty to add upstream
+                Shift+A&nbsp;add&nbsp;·&nbsp;X&nbsp;delete&nbsp;·&nbsp;⌘Z&nbsp;undo&nbsp;·&nbsp;⌘C/V&nbsp;copy/paste
+                ·&nbsp;F&nbsp;fit&nbsp;·&nbsp;?&nbsp;all&nbsp;shortcuts
               </span>
               </div>
             </Panel>
@@ -1290,6 +1576,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             />
           ) : null}
         </div>
+
+        <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       </div>
     </CompileFlowProvider>
   )

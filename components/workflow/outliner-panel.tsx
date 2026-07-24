@@ -4,6 +4,7 @@ import * as React from "react"
 import {
   ArrowLeft,
   Circle,
+  Copy,
   Database,
   MessageSquare,
   LayoutGrid,
@@ -45,6 +46,7 @@ import type { FlowNodeKind } from "@/lib/flow/canvas-types"
 import {
   createWorkspace,
   deleteWorkspace,
+  duplicateWorkspace,
   listWorkspaces,
   renameWorkspace,
   type WorkspaceMeta,
@@ -185,6 +187,14 @@ export const OutlinerPanel = () => {
     await renameWorkspace(renamingId, renameValue)
     setRenamingId(null)
     bumpWorkspacesRevision()
+    await refreshWorkspaces()
+  }
+
+  const handleDuplicateWorkspace = async (workspace: WorkspaceMeta) => {
+    const created = await duplicateWorkspace(workspace.id)
+    if (!created) return
+    bumpWorkspacesRevision()
+    setActiveWorkspaceId(created.id)
     await refreshWorkspaces()
   }
 
@@ -347,6 +357,14 @@ export const OutlinerPanel = () => {
                               </button>
                               <button
                                 type="button"
+                                className="hidden size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-foreground group-hover/item:inline-flex"
+                                aria-label={`Duplicate ${workspace.title}`}
+                                onClick={() => void handleDuplicateWorkspace(workspace)}
+                              >
+                                <Copy className="size-3" />
+                              </button>
+                              <button
+                                type="button"
                                 className="hidden size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-destructive group-hover/item:inline-flex"
                                 aria-label={`Delete ${workspace.title}`}
                                 onClick={() => void handleDeleteWorkspace(workspace)}
@@ -368,44 +386,44 @@ export const OutlinerPanel = () => {
               </SidebarGroupContent>
             </SidebarGroup>
 
-            {nodeCount === 0 ? (
-              <SidebarGroup>
-                <SidebarGroupLabel>Node palette</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {paletteItems.map((item) => (
-                      <SidebarMenuItem key={item.id}>
-                        <SidebarMenuButton
-                          tooltip={item.hint}
-                          disabled={item.disabled}
-                          onClick={() => {
-                            if (item.disabled || !item.kind) return
-                            requestAddNode({
-                              kind: item.kind,
-                              engineKind: item.engineKind,
-                            })
-                          }}
-                        >
-                          <Circle
-                            className={cn(
-                              "size-2 shrink-0 fill-current text-muted-foreground",
-                              item.disabled && "opacity-40",
-                            )}
-                            aria-hidden
-                          />
-                          <span className={cn(item.disabled && "opacity-40")}>
-                            {item.label}
-                          </span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                  </SidebarMenu>
-                  <p className="px-3 pb-2 text-[10px] text-muted-foreground">
-                    Canvas is empty — add a node to start
-                  </p>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            ) : null}
+            <SidebarGroup>
+              <SidebarGroupLabel>Node palette</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {paletteItems.map((item) => (
+                    <SidebarMenuItem key={item.id}>
+                      <SidebarMenuButton
+                        tooltip={item.hint}
+                        disabled={item.disabled}
+                        onClick={() => {
+                          if (item.disabled || !item.kind) return
+                          requestAddNode({
+                            kind: item.kind,
+                            engineKind: item.engineKind,
+                          })
+                        }}
+                      >
+                        <Circle
+                          className={cn(
+                            "size-2 shrink-0 fill-current text-muted-foreground",
+                            item.disabled && "opacity-40",
+                          )}
+                          aria-hidden
+                        />
+                        <span className={cn(item.disabled && "opacity-40")}>
+                          {item.label}
+                        </span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+                <p className="px-3 pb-2 text-[10px] text-muted-foreground">
+                  {nodeCount === 0
+                    ? "Canvas is empty — add a node to start"
+                    : "Click to add at canvas center · Shift+A at cursor"}
+                </p>
+              </SidebarGroupContent>
+            </SidebarGroup>
           </TabsContent>
 
           <TabsContent

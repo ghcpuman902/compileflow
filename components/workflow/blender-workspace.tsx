@@ -31,7 +31,24 @@ const ReactFlowCanvas = dynamic(
 )
 
 const WorkspaceCanvasHost = () => {
-  const { activeWorkspaceId, ready } = useWorkspaceCanvas()
+  const { activeWorkspaceId, ready, storageUnavailable } = useWorkspaceCanvas()
+
+  if (storageUnavailable) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center bg-muted px-6">
+        <div className="max-w-sm rounded-lg border border-destructive/40 bg-background p-4 text-center">
+          <p className="text-sm font-medium text-foreground">
+            Browser storage is unavailable
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            CompileFlow saves workspaces to IndexedDB, which this browser
+            session has blocked (private browsing or storage restrictions).
+            Enable site storage and reload to continue.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   if (!ready || !activeWorkspaceId) {
     return (

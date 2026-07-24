@@ -14,6 +14,8 @@ import {
 import type { FlowNodeKind } from "@/lib/flow/canvas-types"
 import {
   ensureActiveWorkspace,
+  getWorkspace,
+  renameWorkspace,
   writeActiveWorkspaceId,
 } from "@/lib/flow/workspace-store"
 
@@ -26,6 +28,10 @@ type WorkspaceCanvasContextValue = {
   activeWorkspaceId: string | null
   setActiveWorkspaceId: (id: string) => void
   ready: boolean
+  /** True when IndexedDB is unavailable — work will not be persisted. */
+  storageUnavailable: boolean
+  activeWorkspaceTitle: string
+  renameActiveWorkspace: (title: string) => Promise<void>
   nodeCount: number
   setNodeCount: (count: number) => void
   workspacesRevision: number
@@ -47,6 +53,8 @@ export const WorkspaceCanvasProvider = ({
     null,
   )
   const [ready, setReady] = useState(false)
+  const [storageUnavailable, setStorageUnavailable] = useState(false)
+  const [activeWorkspaceTitle, setActiveWorkspaceTitle] = useState("Untitled")
   const [nodeCount, setNodeCount] = useState(0)
   const [workspacesRevision, setWorkspacesRevision] = useState(0)
   const addNodeHandlerRef = useRef<((request?: AddNodeRequest) => void) | null>(
@@ -55,15 +63,40 @@ export const WorkspaceCanvasProvider = ({
 
   useEffect(() => {
     let cancelled = false
-    void ensureActiveWorkspace().then((workspace) => {
-      if (cancelled) return
-      setActiveWorkspaceIdState(workspace.id)
-      setReady(true)
-    })
+    void ensureActiveWorkspace()
+      .then((workspace) => {
+        if (cancelled) return
+        setActiveWorkspaceIdState(workspace.id)
+        setActiveWorkspaceTitle(workspace.title)
+        setReady(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setStorageUnavailable(true)
+        setReady(true)
+      })
     return () => {
       cancelled = true
     }
   }, [])
+
+  // Keep the title in sync when the active workspace changes or when the
+  // sidebar renames/edits workspaces (revision bump).
+  useEffect(() => {
+    if (!activeWorkspaceId) return
+    let cancelled = false
+    void getWorkspace(activeWorkspaceId)
+      .then((workspace) => {
+        if (cancelled || !workspace) return
+        setActiveWorkspaceTitle(workspace.title)
+      })
+      .catch(() => {
+        // storage failure already surfaced via storageUnavailable
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeWorkspaceId, workspacesRevision])
 
   const setActiveWorkspaceId = useCallback((id: string) => {
     writeActiveWorkspaceId(id)
@@ -73,6 +106,20 @@ export const WorkspaceCanvasProvider = ({
   const bumpWorkspacesRevision = useCallback(() => {
     setWorkspacesRevision((value) => value + 1)
   }, [])
+
+  const renameActiveWorkspace = useCallback(
+    async (title: string) => {
+      if (!activeWorkspaceId) return
+      const trimmed = title.trim()
+      if (!trimmed) return
+      const updated = await renameWorkspace(activeWorkspaceId, trimmed)
+      if (updated) {
+        setActiveWorkspaceTitle(updated.title)
+        setWorkspacesRevision((value) => value + 1)
+      }
+    },
+    [activeWorkspaceId],
+  )
 
   const registerAddNodeHandler = useCallback(
     (handler: ((request?: AddNodeRequest) => void) | null) => {
@@ -90,6 +137,9 @@ export const WorkspaceCanvasProvider = ({
       activeWorkspaceId,
       setActiveWorkspaceId,
       ready,
+      storageUnavailable,
+      activeWorkspaceTitle,
+      renameActiveWorkspace,
       nodeCount,
       setNodeCount,
       workspacesRevision,
@@ -101,6 +151,9 @@ export const WorkspaceCanvasProvider = ({
       activeWorkspaceId,
       setActiveWorkspaceId,
       ready,
+      storageUnavailable,
+      activeWorkspaceTitle,
+      renameActiveWorkspace,
       nodeCount,
       workspacesRevision,
       bumpWorkspacesRevision,

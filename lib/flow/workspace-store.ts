@@ -130,6 +130,19 @@ export const deleteWorkspace = async (id: string): Promise<void> => {
   await idbRequest(tx.objectStore(WORKSPACE_STORE_NAME).delete(id))
 }
 
+export const duplicateWorkspace = async (
+  id: string,
+): Promise<WorkspaceRecord | null> => {
+  const existing = await getWorkspace(id)
+  if (!existing) return null
+  return createWorkspace({
+    title: `${existing.title} copy`,
+    nodes: structuredClone(existing.nodes),
+    edges: structuredClone(existing.edges),
+    viewport: existing.viewport ? { ...existing.viewport } : undefined,
+  })
+}
+
 export const renameWorkspace = async (id: string, title: string): Promise<WorkspaceRecord | null> => {
   const existing = await getWorkspace(id)
   if (!existing) return null
@@ -166,6 +179,8 @@ export type WorkspaceGraphPatch = {
   viewport?: Viewport
 }
 
+export type WorkspaceSaveState = "idle" | "dirty" | "saving" | "saved" | "error"
+
 export type DebouncedWorkspaceWriter = {
   schedule: (patch: WorkspaceGraphPatch) => void
   flush: () => void
@@ -176,6 +191,7 @@ export type DebouncedWorkspaceWriter = {
 export const createDebouncedWorkspaceWriter = (
   workspaceId: string,
   delayMs = 300,
+  onSaveStateChange?: (state: WorkspaceSaveState) => void,
 ): DebouncedWorkspaceWriter => {
   let timer: ReturnType<typeof setTimeout> | null = null
   let pending: WorkspaceGraphPatch = {}
@@ -196,24 +212,31 @@ export const createDebouncedWorkspaceWriter = (
       return
     }
 
-    writing = writing.then(async () => {
-      const existing = await getWorkspace(workspaceId)
-      if (!existing) return
-      const nodes = patch.nodes ?? existing.nodes
-      const edges = patch.edges ?? existing.edges
-      await saveWorkspace({
-        ...existing,
-        nodes,
-        edges,
-        viewport: patch.viewport ?? existing.viewport,
-        updatedAt: new Date().toISOString(),
+    onSaveStateChange?.("saving")
+    writing = writing
+      .then(async () => {
+        const existing = await getWorkspace(workspaceId)
+        if (!existing) return
+        const nodes = patch.nodes ?? existing.nodes
+        const edges = patch.edges ?? existing.edges
+        await saveWorkspace({
+          ...existing,
+          nodes,
+          edges,
+          viewport: patch.viewport ?? existing.viewport,
+          updatedAt: new Date().toISOString(),
+        })
+        if (!timer) onSaveStateChange?.("saved")
       })
-    })
+      .catch(() => {
+        onSaveStateChange?.("error")
+      })
   }
 
   return {
     schedule(patch) {
       pending = { ...pending, ...patch }
+      onSaveStateChange?.("dirty")
       if (timer) clearTimeout(timer)
       timer = setTimeout(flush, delayMs)
     },

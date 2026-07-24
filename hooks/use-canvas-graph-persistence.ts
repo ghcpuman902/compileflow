@@ -8,6 +8,7 @@ import {
   createDebouncedWorkspaceWriter,
   getWorkspace,
   type DebouncedWorkspaceWriter,
+  type WorkspaceSaveState,
 } from "@/lib/flow/workspace-store"
 
 type UseCanvasGraphPersistenceArgs = {
@@ -29,34 +30,49 @@ export const useCanvasGraphPersistence = ({
 }: UseCanvasGraphPersistenceArgs): {
   writer: DebouncedWorkspaceWriter
   persistenceEnabled: boolean
+  saveState: WorkspaceSaveState
 } => {
+  const [saveState, setSaveState] = useState<WorkspaceSaveState>("idle")
   const writer = useMemo(
-    () => createDebouncedWorkspaceWriter(workspaceId),
+    () => createDebouncedWorkspaceWriter(workspaceId, 300, setSaveState),
     [workspaceId],
   )
   const [persistenceEnabled, setPersistenceEnabled] = useState(false)
   const onHydratedRef = useRef(onHydrated)
-  onHydratedRef.current = onHydrated
+  useEffect(() => {
+    onHydratedRef.current = onHydrated
+  }, [onHydrated])
 
   useEffect(() => {
     let cancelled = false
     setPersistenceEnabled(false)
+    setSaveState("idle")
     writer.cancel()
 
-    void getWorkspace(workspaceId).then((stored) => {
-      if (cancelled) return
-      if (stored) {
-        syncCanvasNodeCounter(stored.nodes.map((node) => node.id))
-        setNodes(stored.nodes)
-        setEdges(stored.edges)
-        onHydratedRef.current?.(stored.viewport)
-      } else {
+    void getWorkspace(workspaceId)
+      .then((stored) => {
+        if (cancelled) return
+        if (stored) {
+          syncCanvasNodeCounter(stored.nodes.map((node) => node.id))
+          setNodes(stored.nodes)
+          setEdges(stored.edges)
+          onHydratedRef.current?.(stored.viewport)
+        } else {
+          setNodes([])
+          setEdges([])
+          onHydratedRef.current?.(undefined)
+        }
+        setPersistenceEnabled(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        // IndexedDB unavailable — keep the canvas usable without persistence.
         setNodes([])
         setEdges([])
         onHydratedRef.current?.(undefined)
-      }
-      setPersistenceEnabled(true)
-    })
+        setSaveState("error")
+        setPersistenceEnabled(true)
+      })
 
     return () => {
       cancelled = true
@@ -81,5 +97,5 @@ export const useCanvasGraphPersistence = ({
     }
   }, [writer])
 
-  return { writer, persistenceEnabled }
+  return { writer, persistenceEnabled, saveState }
 }
