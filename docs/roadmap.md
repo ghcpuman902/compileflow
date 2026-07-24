@@ -11,7 +11,25 @@ Living backlog (not the hackathon SMART checklist).
 - [x] Node Factory scaffold (`lib/factory`) + Sandbox facades
 - [x] Canvas persistence → IndexedDB workspaces (`lib/flow/workspace-store.ts`)
 
-## Now (Phase 1 — online MVP)
+## Done (Phase 1 polish — finished-product push)
+
+Core pipeline robustness and editor ergonomics beyond MVP:
+
+- [x] NDJSON progress streaming from `/api/discover` and `/api/build` into the live activity log
+- [x] Working Stop / cancel via `AbortController` + cooperative server-side cancellation; `maxDuration` on long routes
+- [x] Per-URL spider run failure aggregation surfaced in the spider node UI
+- [x] Bounded retries (2 attempts, backoff) for agent-browser inspection and LLM gateway calls
+- [x] `app/error.tsx` route error boundary + IndexedDB-unavailable empty state
+- [x] Canvas undo/redo (`⌘Z` / `⌘⇧Z`) for structural changes
+- [x] Copy / paste / duplicate nodes (`⌘C` / `⌘V` / `⌘D`) and duplicate-workspace action
+- [x] Export / import self-contained workspace JSON (embeds frozen spider tool source)
+- [x] Editable workspace title + autosave indicator in the toolbar
+- [x] Node palette always accessible in the sidebar
+- [x] Keyboard shortcut help (`?`) and theme toggle (system / light / dark)
+- [x] Dead legacy canvas components and unused `/api/workflow/execute` removed
+- [x] Vitest coverage for history, clipboard, export/import, retry, and spider failure aggregation
+
+## Now (Phase 1 — remaining online MVP)
 
 - [ ] Cut `/api/build` over to Node Factory (`lib/factory`) with streamed tool progress
 - [ ] `EXECUTION_BACKEND=sandbox` / `INSPECT_BACKEND=sandbox` soak tests on Vercel
