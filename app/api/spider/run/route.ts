@@ -40,12 +40,17 @@ export async function POST(request: Request) {
     if (family === "document") {
       const format: DocFormat = body.format === "json" ? "json" : "md";
       const inspections: PageInspection[] = [];
+      const failures: { url: string; error: string }[] = [];
       for (const url of capped) {
         try {
           await Promise.allSettled([quickRead(url)]);
           inspections.push(await inspectUrl(url, runId));
-        } catch {
-          // skip unreachable pages
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          failures.push({
+            url,
+            error: `Inspection failed: ${message.slice(0, 200)}`,
+          });
         }
       }
       const artifact = await buildDocument({ runId, format, inspections });
@@ -56,6 +61,8 @@ export async function POST(request: Request) {
           preview: artifact.preview,
           recordCount: artifact.records?.length ?? 0,
           urlsRun: inspections.length,
+          urlsRequested: capped.length,
+          failures,
         },
         traceSummary,
       });
@@ -70,6 +77,8 @@ export async function POST(request: Request) {
         preview: result.preview,
         recordCount: result.records.length,
         urlsRun: result.urlsRun,
+        urlsRequested: result.urlsRequested,
+        failures: result.failures,
         records: result.records,
       },
       traceSummary,

@@ -635,6 +635,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             preview: payload.result.preview,
             recordCount: payload.result.recordCount,
             urlsRun: payload.result.urlsRun,
+            urlsRequested: payload.result.urlsRequested,
+            failures: payload.result.failures ?? [],
             records: payload.result.records ?? [],
           },
         }))

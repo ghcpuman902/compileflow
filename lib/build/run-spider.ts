@@ -39,10 +39,24 @@ export type RunSpiderParams = {
   maxInputUrls: number
 }
 
+export type SpiderRunFailure = {
+  url: string
+  error: string
+}
+
 export type RunSpiderResult = {
   records: unknown[]
   preview: string
   urlsRun: number
+  /** URLs attempted after the maxInputUrls cap. */
+  urlsRequested: number
+  /** Per-URL failures (inspection or extractor errors), no longer silent. */
+  failures: SpiderRunFailure[]
+}
+
+const shortError = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.slice(0, 200)
 }
 
 /** Inspect each URL (LLM-free) and run the frozen extractor in the vm sandbox. */
@@ -57,6 +71,7 @@ export async function runSpiderAcrossUrls(
   }
 
   const records: unknown[] = []
+  const failures: SpiderRunFailure[] = []
   let urlsRun = 0
 
   for (const url of urls) {
@@ -72,11 +87,11 @@ export async function runSpiderAcrossUrls(
         kind: "inspect-error",
         payload: { url, error: String(error) },
       })
+      failures.push({ url, error: `Inspection failed: ${shortError(error)}` })
       continue
     }
 
     const result = await runExtractor(tool.source, await getPageInput(page), TIMEOUT_MS)
-    urlsRun++
     await traceEvent({
       runId: params.runId,
       stage: "stage2",
@@ -89,6 +104,11 @@ export async function runSpiderAcrossUrls(
         count: Array.isArray(result.output) ? result.output.length : 0,
       },
     })
+    if (result.error) {
+      failures.push({ url, error: `Extractor failed: ${shortError(result.error)}` })
+      continue
+    }
+    urlsRun++
     if (Array.isArray(result.output)) records.push(...result.output)
   }
 
@@ -97,5 +117,5 @@ export async function runSpiderAcrossUrls(
     .map((record) => JSON.stringify(record))
     .join("\n")
 
-  return { records, preview, urlsRun }
+  return { records, preview, urlsRun, urlsRequested: urls.length, failures }
 }

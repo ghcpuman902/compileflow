@@ -62,11 +62,21 @@ export type SpiderBuildResult = {
   records?: unknown[]
 }
 
+/** A single URL that failed inspection or extraction during a spider run. */
+export type SpiderRunFailure = {
+  url: string
+  error: string
+}
+
 /** Result of a deterministic run across all supplied URLs. */
 export type SpiderRunResult = {
   preview: string
   recordCount: number
   urlsRun: number
+  /** URLs attempted after the max-input cap (urlsRun + failures). */
+  urlsRequested?: number
+  /** Per-URL failures surfaced to the UI instead of being silently skipped. */
+  failures?: SpiderRunFailure[]
   /** Full run records, kept for on-the-fly preview re-serialization. */
   records?: unknown[]
 }

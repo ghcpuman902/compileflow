@@ -2,7 +2,7 @@
 
 import { memo } from "react"
 import { NodeResizer, type NodeProps } from "@xyflow/react"
-import { Bug, CheckCircle2, Loader2, Play } from "lucide-react"
+import { Bug, CheckCircle2, Loader2, Play, TriangleAlert } from "lucide-react"
 
 import {
   BlenderInputSocket,
@@ -61,6 +61,7 @@ export const SpiderNode = memo(function SpiderNode({
   const interchangeFormats = getInterchangeFormats(outputFamily)
   const activeFormat = formatFromSpiderHandle(null, data)
   const socketDisabled = isBuilding || isRunning
+  const runFailures = data.run?.failures ?? []
 
   const handleFormatChange = (format: OutputFormat) => {
     updateNodeData(id, (current) => ({
@@ -226,9 +227,37 @@ export const SpiderNode = memo(function SpiderNode({
         ) : null}
 
         {data.run ? (
-          <p className={cn(flowNodeDivider, "border-emerald-200 pt-1.5 font-mono text-[9px] text-emerald-700 dark:border-emerald-900/30 dark:text-emerald-300")}>
-            Ran {data.run.urlsRun} URLs → {data.run.recordCount} records
-          </p>
+          <div className={cn(flowNodeDivider, "space-y-1 border-emerald-200 pt-1.5 dark:border-emerald-900/30")}>
+            <p className="font-mono text-[9px] text-emerald-700 dark:text-emerald-300">
+              Ran {data.run.urlsRun}
+              {typeof data.run.urlsRequested === "number"
+                ? `/${data.run.urlsRequested}`
+                : ""}{" "}
+              URLs → {data.run.recordCount} records
+            </p>
+            {runFailures.length > 0 ? (
+              <details
+                className="font-mono text-[9px] text-amber-700 dark:text-amber-400"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <summary className="flex cursor-pointer items-center gap-1">
+                  <TriangleAlert className="size-2.5 shrink-0" aria-hidden />
+                  {runFailures.length} of{" "}
+                  {data.run.urlsRequested ?? runFailures.length + data.run.urlsRun}{" "}
+                  URLs failed
+                </summary>
+                <ul className="mt-1 max-h-24 space-y-1 overflow-y-auto pl-1">
+                  {runFailures.map((failure) => (
+                    <li key={failure.url} className="break-all">
+                      <span className="text-foreground/70">{failure.url}</span>
+                      <br />
+                      {failure.error}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </div>
         ) : null}
 
         {data.runError ? (
