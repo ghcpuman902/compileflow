@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   Loader2,
-  Pause,
   Play,
   Sparkles,
   Square,
@@ -77,7 +76,12 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
   data,
   selected,
 }: NodeProps & { data: DiscoverFactoryData }) {
-  const { updateNodeData, runDiscoverFactory, confirmDiscoverOutput } = useCompileFlow()
+  const {
+    updateNodeData,
+    runDiscoverFactory,
+    stopDiscoverFactory,
+    confirmDiscoverOutput,
+  } = useCompileFlow()
   const isRunning = data.phase === "running"
   const isBuilding = data.phase === "building"
   const isSelectingOutput = data.phase === "select-output"
@@ -104,6 +108,11 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
   const handlePlay = () => {
     if (isBusy) return
     runDiscoverFactory(id)
+  }
+
+  const handleStop = () => {
+    if (!isBusy) return
+    stopDiscoverFactory(id)
   }
 
   const handleThresholdBlur = () => {
@@ -184,11 +193,12 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
           {isBusy ? (
             <button
               type="button"
-              className={flowHeaderVioletControl}
-              title="Pause"
-              aria-label="Pause discovery"
+              onClick={handleStop}
+              className={flowNodeStopButton}
+              title="Stop"
+              aria-label="Stop discovery"
             >
-              <Pause className="size-3" />
+              <Square className="size-3" />
             </button>
           ) : (
             <button
@@ -207,14 +217,6 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
               <Play className="size-3" />
             </button>
           )}
-          <button
-            type="button"
-            className={flowNodeStopButton}
-            title="Stop"
-            aria-label="Stop discovery"
-          >
-            <Square className="size-3" />
-          </button>
         </div>
       </div>
 

@@ -7,6 +7,7 @@ import crypto from "crypto"
 import { cacheSet } from "@/lib/cache/fs-cache"
 import { traceEvent } from "@/lib/trace/trace"
 import type { DiscoveryResult, PageInspection } from "@/lib/workflow/content-types"
+import type { PipelineEventHandler } from "@/lib/workflow/pipeline-events"
 import {
   resolvePipelineConfig,
   type PipelineConfig,
@@ -41,14 +42,23 @@ export type QuickDiscoveryResult = DiscoveryResult & {
   totalInputUrls: number
 }
 
+export type QuickDiscoverOptions = Partial<PipelineConfig> & {
+  runId?: string
+  /** Live progress events (streamed to the canvas activity log). */
+  onEvent?: PipelineEventHandler
+  /** Cooperative cancellation — checked between URL probes. */
+  signal?: AbortSignal
+}
+
 export async function quickDiscoverUrls(
   allUrls: string[],
-  options?: Partial<PipelineConfig> & { runId?: string },
+  options?: QuickDiscoverOptions,
 ): Promise<QuickDiscoveryResult> {
   const config = resolvePipelineConfig(options)
   const normalized = normalizeUrls(allUrls)
   const runId = options?.runId ?? crypto.randomUUID()
   const probeLimit = Math.min(config.maxProbeUrls, normalized.length)
+  const onEvent = options?.onEvent
 
   await traceEvent({
     runId,
@@ -68,8 +78,18 @@ export async function quickDiscoverUrls(
   let confidenceMet = false
 
   for (let i = 0; i < probeLimit; i++) {
+    options?.signal?.throwIfAborted()
+
     const url = normalized[i]
     probedUrls.push(url)
+
+    onEvent?.({
+      type: "progress",
+      step: "probe",
+      detail: url.replace(/^https?:\/\//, "").slice(0, 64),
+      index: i + 1,
+      total: probeLimit,
+    })
 
     try {
       const page = await inspectUrl(url, runId)
@@ -82,6 +102,13 @@ export async function quickDiscoverUrls(
         kind: "inspect-error",
         payload: { url, error: String(error) },
       })
+      onEvent?.({
+        type: "progress",
+        step: "probe-error",
+        detail: `Failed to inspect ${url.replace(/^https?:\/\//, "").slice(0, 48)}`,
+        index: i + 1,
+        total: probeLimit,
+      })
     }
 
     const { roleGroups, suggestions } = aggregate(pages, {
@@ -89,6 +116,14 @@ export async function quickDiscoverUrls(
     })
     topConfidence = suggestions[0]?.confidence ?? 0
     confidenceMet = topConfidence >= config.confidenceThreshold
+
+    onEvent?.({
+      type: "progress",
+      step: "probe-result",
+      detail: `Top confidence ${(topConfidence * 100).toFixed(0)}%${confidenceMet ? " — threshold met" : ""}`,
+      index: i + 1,
+      total: probeLimit,
+    })
 
     await traceEvent({
       runId,

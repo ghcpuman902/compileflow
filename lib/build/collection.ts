@@ -28,6 +28,7 @@ import type {
   RawPage,
   Suggestion,
 } from "@/lib/workflow/content-types"
+import type { PipelineEventHandler } from "@/lib/workflow/pipeline-events"
 
 const TIMEOUT_MS = 4000
 const MAX_REPAIRS = 3
@@ -71,6 +72,10 @@ export type BuildCollectionParams = {
   format: CollectionFormat
   /** Optional free-text hint from the discover node, fed to the build agent. */
   extraContext?: string
+  /** Live progress events (streamed to the canvas activity log). */
+  onEvent?: PipelineEventHandler
+  /** Cooperative cancellation — checked between build stages. */
+  signal?: AbortSignal
 }
 
 // ---------------------------------------------------------------------------
@@ -545,7 +550,8 @@ function preview(serialized: string): string {
 export async function buildCollection(
   params: BuildCollectionParams
 ): Promise<BuildArtifact> {
-  const { runId, discovery, entity, format, extraContext } = params
+  const { runId, discovery, entity, format, extraContext, onEvent, signal } =
+    params
   let buildModelCalls = 0
   let repairCount = 0
 
@@ -573,6 +579,12 @@ export async function buildCollection(
     samplePage.outline?.trim()
 
   // b. Infer schema (model-call build).
+  signal?.throwIfAborted()
+  onEvent?.({
+    type: "progress",
+    step: "schema",
+    detail: `Inferring schema for "${suggestion.entity ?? suggestion.label}"`,
+  })
   const schema = await inferSchema(runId, suggestion, samplePage, sampleInput)
   buildModelCalls++
 
@@ -583,6 +595,12 @@ export async function buildCollection(
   let report: TestReport
   try {
     // c. Generate extractor (model-call build).
+    signal?.throwIfAborted()
+    onEvent?.({
+      type: "progress",
+      step: "codegen",
+      detail: `Writing extractor (${codegen.agent})`,
+    })
     source = await codegen.send(
       extractorPrompt(schema, samplePage, sampleInput, cleanMarkdownReference, extraContext),
       "generate-extractor",
@@ -590,13 +608,32 @@ export async function buildCollection(
     buildModelCalls++
 
     // d. Test across the golden pages.
+    signal?.throwIfAborted()
+    onEvent?.({
+      type: "progress",
+      step: "test",
+      detail: `Testing on ${pages.length} golden page${pages.length === 1 ? "" : "s"}`,
+    })
     report = await testTool(source, pages, buildInputs, schema, suggestion, {
       runId,
       phase: "build",
     })
+    onEvent?.({
+      type: "progress",
+      step: "test-result",
+      detail: `${report.passedCount}/${report.total} golden tests passed`,
+    })
 
     // e. Repair loop (each patch is a model-call build).
     while (!report.passed && repairCount < MAX_REPAIRS) {
+      signal?.throwIfAborted()
+      onEvent?.({
+        type: "progress",
+        step: "repair",
+        detail: `Repair round ${repairCount + 1}/${MAX_REPAIRS}`,
+        index: repairCount + 1,
+        total: MAX_REPAIRS,
+      })
       source = await codegen.send(
         repairPrompt(source, schema, report, samplePage, cleanMarkdownReference),
         `repair-extractor-${repairCount + 1}`,
@@ -607,12 +644,19 @@ export async function buildCollection(
         runId,
         phase: "build",
       })
+      onEvent?.({
+        type: "progress",
+        step: "test-result",
+        detail: `${report.passedCount}/${report.total} golden tests passed`,
+      })
     }
   } finally {
     await codegen.dispose()
   }
 
   // Freeze the compiled tool.
+  signal?.throwIfAborted()
+  onEvent?.({ type: "progress", step: "freeze", detail: "Freezing spider tool" })
   const tool: CompiledTool = {
     id: `tool_${runId}`,
     schema: schema as unknown as Record<string, unknown>,
@@ -624,6 +668,11 @@ export async function buildCollection(
   await cacheSet("tools", tool.id, tool)
 
   // f. RUN phase: deterministic, ZERO model calls.
+  onEvent?.({
+    type: "progress",
+    step: "run",
+    detail: "Deterministic run across golden pages (0 model calls)",
+  })
   const runInputs = await Promise.all(
     pages.map((p) => getPageInput(p, { trace: { runId } }))
   )

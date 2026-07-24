@@ -10,6 +10,8 @@ export type CompileFlowActions = {
     updater: (data: FlowNodeData) => FlowNodeData,
   ) => void
   runDiscoverFactory: (factoryId: string) => void
+  /** Abort the in-flight discover/build request for a factory. */
+  stopDiscoverFactory: (factoryId: string) => void
   confirmDiscoverOutput: (factoryId: string) => void
   runSpider: (spiderId: string) => void
   materializeSpider: (

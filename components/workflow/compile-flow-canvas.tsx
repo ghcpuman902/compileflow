@@ -71,7 +71,11 @@ import { getNodeDefinition } from "@/lib/engine/nodes/registry"
 import { selectionFromSuggestion } from "@/lib/workflow/discovery-intent"
 import { resolveOutput } from "@/lib/workflow/content-types"
 import type { Suggestion } from "@/lib/workflow/content-types"
-import type { DiscoverResponse } from "@/lib/workflow/pipeline-types"
+import type {
+  BuildStreamEvent,
+  DiscoverStreamEvent,
+} from "@/lib/workflow/pipeline-events"
+import { consumeNdjsonStream } from "@/lib/flow/consume-ndjson-stream"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
 import { makeCanvasNodeId } from "@/lib/flow/canvas-id"
 import {
@@ -311,6 +315,29 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     takeSnapshot()
   }, [takeSnapshot])
 
+  /** In-flight discover/build requests per factory, for the Stop button. */
+  const factoryAbortControllersRef = useRef(new Map<string, AbortController>())
+
+  const beginFactoryRequest = useCallback((factoryId: string) => {
+    factoryAbortControllersRef.current.get(factoryId)?.abort()
+    const controller = new AbortController()
+    factoryAbortControllersRef.current.set(factoryId, controller)
+    return controller
+  }, [])
+
+  const stopDiscoverFactory = useCallback((factoryId: string) => {
+    factoryAbortControllersRef.current.get(factoryId)?.abort()
+    factoryAbortControllersRef.current.delete(factoryId)
+  }, [])
+
+  useEffect(() => {
+    const controllers = factoryAbortControllersRef.current
+    return () => {
+      for (const controller of controllers.values()) controller.abort()
+      controllers.clear()
+    }
+  }, [])
+
   const [addMenu, setAddMenu] = useState<{
     x: number
     y: number
@@ -425,11 +452,41 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         buildError: undefined,
       }))
 
+      const controller = beginFactoryRequest(factoryId)
+
+      const setBuildStepDetail = (detail?: string) => {
+        updateNodeData(factoryId, (data) => {
+          const d = data as DiscoverFactoryData
+          return {
+            ...d,
+            activitySteps: d.activitySteps.map((step) =>
+              step.id === "build" && step.status === "running"
+                ? { ...step, detail }
+                : step,
+            ),
+          }
+        })
+      }
+
+      type BuildArtifactPayload = {
+        family: "document" | "collection"
+        format: string
+        preview: string
+        records?: unknown[]
+        testsPassed: number
+        testsTotal: number
+        repairCount: number
+        buildModelCalls: number
+        agent?: "cursor" | "gemini"
+      }
+
       try {
         const response = await fetch("/api/build", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
+            stream: true,
             runId: discovery.runId,
             family,
             format,
@@ -438,36 +495,47 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             extraContext: spider.extraContext,
           }),
         })
-        const payload = await response.json()
-        if (!response.ok || payload.error || !payload.artifact) {
-          throw new Error(payload.error || `Build failed (${response.status})`)
+
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          throw new Error(
+            payload?.error || `Build failed (${response.status})`,
+          )
         }
 
-        const artifact = payload.artifact as {
-          family: "document" | "collection"
-          format: string
-          preview: string
-          records?: unknown[]
-          testsPassed: number
-          testsTotal: number
-          repairCount: number
-          buildModelCalls: number
-          agent?: "cursor" | "gemini"
-        }
+        let artifact: BuildArtifactPayload | null = null
+        let streamError: string | null = null
+
+        await consumeNdjsonStream<BuildStreamEvent<BuildArtifactPayload>>(
+          response,
+          (event) => {
+            if (event.type === "progress") {
+              setBuildStepDetail(event.detail)
+            } else if (event.type === "result") {
+              artifact = event.artifact
+            } else if (event.type === "error") {
+              streamError = event.error
+            }
+          },
+        )
+
+        if (streamError) throw new Error(streamError)
+        if (!artifact) throw new Error("Build produced no artifact")
+        const built: BuildArtifactPayload = artifact
 
         patchSpider(factoryId, spiderId, () => ({
           buildStatus: "approved",
           build: {
-            family: artifact.family,
-            format: artifact.format,
-            preview: artifact.preview,
-            recordCount: artifact.records?.length ?? 0,
-            testsPassed: artifact.testsPassed,
-            testsTotal: artifact.testsTotal,
-            repairCount: artifact.repairCount,
-            buildModelCalls: artifact.buildModelCalls,
-            agent: artifact.agent ?? "gemini",
-            records: artifact.records ?? [],
+            family: built.family,
+            format: built.format,
+            preview: built.preview,
+            recordCount: built.records?.length ?? 0,
+            testsPassed: built.testsPassed,
+            testsTotal: built.testsTotal,
+            repairCount: built.repairCount,
+            buildModelCalls: built.buildModelCalls,
+            agent: built.agent ?? "gemini",
+            records: built.records ?? [],
           },
         }))
 
@@ -479,12 +547,17 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             phase: "done",
             activitySteps: finishBuildStep(d.activitySteps, {
               status: "complete",
-              detail: `${artifact.testsPassed}/${artifact.testsTotal} golden tests passed`,
+              detail: `${built.testsPassed}/${built.testsTotal} golden tests passed`,
             }),
           }
         })
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Build failed"
+        const stopped = controller.signal.aborted
+        const message = stopped
+          ? "Stopped by user"
+          : error instanceof Error
+            ? error.message
+            : "Build failed"
         patchSpider(factoryId, spiderId, () => ({
           buildStatus: "failed",
           buildError: message,
@@ -502,9 +575,13 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             }),
           }
         })
+      } finally {
+        if (factoryAbortControllersRef.current.get(factoryId) === controller) {
+          factoryAbortControllersRef.current.delete(factoryId)
+        }
       }
     },
-    [patchSpider, updateNodeData],
+    [beginFactoryRequest, patchSpider, updateNodeData],
   )
 
   const runSpider = useCallback(
@@ -813,6 +890,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         })
       }
 
+      const controller = beginFactoryRequest(factoryId)
+
       try {
         advanceActivity("read", `${urls.length} URL${urls.length === 1 ? "" : "s"} connected`)
 
@@ -824,7 +903,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         const response = await fetch("/api/discover", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
+            stream: true,
             mode: "quick",
             urls,
             confidenceThreshold: threshold,
@@ -833,23 +914,53 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           }),
         })
 
-        const payload = (await response.json()) as DiscoverResponse
-        if (!response.ok || payload.error) {
-          throw new Error(payload.error || `Discover failed (${response.status})`)
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          throw new Error(
+            payload?.error || `Discover failed (${response.status})`,
+          )
         }
 
-        const result = payload.result
+        let result: QuickDiscoveryResult | null = null
+        let streamError: string | null = null
+
+        await consumeNdjsonStream<DiscoverStreamEvent<QuickDiscoveryResult>>(
+          response,
+          (event) => {
+            if (event.type === "progress") {
+              const counter =
+                event.index && event.total
+                  ? ` (${event.index}/${event.total})`
+                  : ""
+              if (event.step === "probe") {
+                advanceActivity("probe", `${event.detail}${counter}`)
+              } else if (
+                event.step === "probe-result" ||
+                event.step === "probe-error"
+              ) {
+                advanceActivity("inspect", `${event.detail}${counter}`)
+              }
+            } else if (event.type === "result") {
+              result = event.result
+            } else if (event.type === "error") {
+              streamError = event.error
+            }
+          },
+        )
+
+        if (streamError) throw new Error(streamError)
         if (!result) {
           throw new Error("No discovery result returned")
         }
+        const discovered: QuickDiscoveryResult = result
 
         advanceActivity(
           "inspect",
-          `Probed ${result.probedUrls.length} page${result.probedUrls.length === 1 ? "" : "s"}`,
+          `Probed ${discovered.probedUrls.length} page${discovered.probedUrls.length === 1 ? "" : "s"}`,
         )
         advanceActivity(
           "score",
-          `Top confidence ${(result.topConfidence * 100).toFixed(0)}%`,
+          `Top confidence ${(discovered.topConfidence * 100).toFixed(0)}%`,
         )
 
         updateNodeData(factoryId, (data) => {
@@ -857,18 +968,33 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           return {
             ...d,
             phase: "select-output",
-            pendingDiscovery: result,
+            pendingDiscovery: discovered,
             selectedSuggestionIndex: 0,
-            discovery: result,
+            discovery: discovered,
             activitySteps: completeAllSteps(
               d.activitySteps,
-              result.suggestions[0]
-                ? `${result.suggestions[0].label.slice(0, 40)} · pick output`
+              discovered.suggestions[0]
+                ? `${discovered.suggestions[0].label.slice(0, 40)} · pick output`
                 : "Pick an output type",
             ),
           }
         })
       } catch (error) {
+        if (controller.signal.aborted) {
+          // User pressed Stop — reset the factory to an editable idle state.
+          updateNodeData(factoryId, (data) => {
+            const d = data as DiscoverFactoryData
+            return {
+              ...d,
+              phase: "idle",
+              settingsLocked: false,
+              activitySteps: [],
+              error: undefined,
+              startedAt: undefined,
+            }
+          })
+          return
+        }
         updateNodeData(factoryId, (data) => {
           const d = data as DiscoverFactoryData
           return {
@@ -882,9 +1008,13 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             ),
           }
         })
+      } finally {
+        if (factoryAbortControllersRef.current.get(factoryId) === controller) {
+          factoryAbortControllersRef.current.delete(factoryId)
+        }
       }
     },
-    [getUpstreamUrls, updateNodeData, setNodes],
+    [beginFactoryRequest, getUpstreamUrls, updateNodeData, setNodes],
   )
 
   const detachSpider = useCallback(
@@ -1471,6 +1601,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     () => ({
       updateNodeData,
       runDiscoverFactory,
+      stopDiscoverFactory,
       confirmDiscoverOutput,
       runSpider,
       materializeSpider,
@@ -1486,6 +1617,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       materializeSpider,
       runDiscoverFactory,
       runSpider,
+      stopDiscoverFactory,
       updateNodeData,
     ],
   )

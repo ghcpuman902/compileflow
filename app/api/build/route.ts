@@ -5,7 +5,12 @@ import { buildDocument } from "@/lib/build/document";
 import { cacheGet } from "@/lib/cache/fs-cache";
 import { enableClickHouseTrace } from "@/lib/trace/clickhouse-sink";
 import { summarizeTrace } from "@/lib/trace/trace";
-import type { DiscoveryResult } from "@/lib/workflow/content-types";
+import { ndjsonResponse } from "@/lib/workflow/ndjson";
+import type {
+  BuildStreamEvent,
+  PipelineEventHandler,
+} from "@/lib/workflow/pipeline-events";
+import type { BuildArtifact, DiscoveryResult } from "@/lib/workflow/content-types";
 import {
   ACTIVE_FAMILIES,
   COLLECTION_FORMATS,
@@ -16,6 +21,8 @@ import {
 } from "@/lib/workflow/content-types";
 
 enableClickHouseTrace();
+
+export const maxDuration = 600;
 
 function isDocFormat(v: unknown): v is DocFormat {
   return typeof v === "string" && (DOC_FORMATS as string[]).includes(v);
@@ -66,26 +73,49 @@ export async function POST(request: Request) {
       );
     }
 
-    let artifact;
-
-    if (family === "document") {
-      const format = isDocFormat(body.format) ? body.format : "md";
-      artifact = await buildDocument({
-        runId,
-        format,
-        inspections: discovery.pages,
-      });
-    } else {
+    const runBuild = async (options?: {
+      onEvent?: PipelineEventHandler;
+      signal?: AbortSignal;
+    }): Promise<BuildArtifact> => {
+      if (family === "document") {
+        const format = isDocFormat(body.format) ? body.format : "md";
+        return buildDocument({
+          runId,
+          format,
+          inspections: discovery.pages,
+        });
+      }
       const format = isCollectionFormat(body.format) ? body.format : "jsonl";
-      artifact = await buildCollection({
+      return buildCollection({
         runId,
         discovery,
         entity,
         format,
         extraContext,
+        onEvent: options?.onEvent,
+        signal: options?.signal,
+      });
+    };
+
+    if (body.stream === true) {
+      // NDJSON: progress events followed by a terminal result/error event.
+      // request.signal aborts when the client cancels (Stop button).
+      const signal = request.signal;
+      return ndjsonResponse<BuildStreamEvent<BuildArtifact>>(async (emit) => {
+        try {
+          const artifact = await runBuild({ onEvent: emit, signal });
+          const traceSummary = await summarizeTrace(runId);
+          emit({ type: "result", artifact, traceSummary });
+        } catch (error) {
+          if (signal.aborted) return;
+          const message =
+            error instanceof Error ? error.message : "Unknown error";
+          emit({ type: "error", error: message });
+        }
       });
     }
 
+    const artifact = await runBuild();
     const traceSummary = await summarizeTrace(runId);
 
     return NextResponse.json({
