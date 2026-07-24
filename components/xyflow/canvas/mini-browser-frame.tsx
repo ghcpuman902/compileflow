@@ -17,7 +17,10 @@ export const MiniBrowserFrame = memo(function MiniBrowserFrame({
   title?: string
 }) {
   const [reloadKey, setReloadKey] = useState(0)
-  const proxySrc = useMemo(() => toBrowseProxyUrl(url), [url, reloadKey])
+  const proxySrc = useMemo(
+    () => `${toBrowseProxyUrl(url)}#r=${reloadKey}`,
+    [url, reloadKey],
+  )
 
   const handleRefresh = () => {
     setReloadKey((current) => current + 1)

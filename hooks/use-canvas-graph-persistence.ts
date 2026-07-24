@@ -33,11 +33,12 @@ export const useCanvasGraphPersistence = ({
   saveState: WorkspaceSaveState
 } => {
   const [saveState, setSaveState] = useState<WorkspaceSaveState>("idle")
+  const [hydratedForId, setHydratedForId] = useState<string | null>(null)
   const writer = useMemo(
     () => createDebouncedWorkspaceWriter(workspaceId, 300, setSaveState),
     [workspaceId],
   )
-  const [persistenceEnabled, setPersistenceEnabled] = useState(false)
+  const persistenceEnabled = hydratedForId === workspaceId
   const onHydratedRef = useRef(onHydrated)
   useEffect(() => {
     onHydratedRef.current = onHydrated
@@ -45,8 +46,6 @@ export const useCanvasGraphPersistence = ({
 
   useEffect(() => {
     let cancelled = false
-    setPersistenceEnabled(false)
-    setSaveState("idle")
     writer.cancel()
 
     void getWorkspace(workspaceId)
@@ -62,7 +61,7 @@ export const useCanvasGraphPersistence = ({
           setEdges([])
           onHydratedRef.current?.(undefined)
         }
-        setPersistenceEnabled(true)
+        setHydratedForId(workspaceId)
       })
       .catch(() => {
         if (cancelled) return
@@ -71,7 +70,7 @@ export const useCanvasGraphPersistence = ({
         setEdges([])
         onHydratedRef.current?.(undefined)
         setSaveState("error")
-        setPersistenceEnabled(true)
+        setHydratedForId(workspaceId)
       })
 
     return () => {

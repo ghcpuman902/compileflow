@@ -146,34 +146,7 @@ describe("workflows: text → urls", () => {
 
 describe("workflows: html → markdown → clean", () => {
   it("converts HTML and cleans markdown", async () => {
-    const graph: WorkflowGraph = {
-      nodes: [
-        {
-          id: "html",
-          kind: "text-input",
-          config: { text: samples.html_basic },
-        },
-        // Use html-to-markdown with conversion text→html via wrapping as constant html input
-        {
-          id: "convert",
-          kind: "html-to-markdown",
-          config: { baseUrl: "https://example.com" },
-          constants: { html: samples.html_basic },
-        },
-        { id: "clean", kind: "clean-markdown", config: {} },
-      ],
-      edges: [
-        {
-          id: "e1",
-          source: "convert",
-          sourceHandle: "markdown",
-          target: "clean",
-          targetHandle: "markdown",
-        },
-      ],
-    }
-
-    // Fix: html-to-markdown needs html input — wire via constant on convert only
+    // html-to-markdown needs html input — wire via constant on convert only
     const result = await executeWorkflow({
       nodes: [
         {

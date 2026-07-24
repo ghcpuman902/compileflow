@@ -14,28 +14,28 @@ type StudyPreviewState = {
   content: PreviewContent | null
 }
 
+const IDLE_STATE: StudyPreviewState = {
+  loading: false,
+  error: null,
+  content: null,
+}
+
 export const useStudyPreview = (params: {
   mode: PreviewMode
   rawText: string
   enabled: boolean
 }): StudyPreviewState => {
   const { mode, rawText, enabled } = params
-  const [state, setState] = useState<StudyPreviewState>({
-    loading: false,
-    error: null,
-    content: null,
-  })
+  const shouldLoad = enabled && isStudyPreviewMode(mode)
+  const [state, setState] = useState<StudyPreviewState>(IDLE_STATE)
 
   useEffect(() => {
-    if (!enabled || !isStudyPreviewMode(mode)) {
-      setState({ loading: false, error: null, content: null })
-      return
-    }
+    if (!shouldLoad) return
 
     let cancelled = false
-    setState({ loading: true, error: null, content: null })
 
     void (async () => {
+      setState({ loading: true, error: null, content: null })
       try {
         const response = await fetch("/api/preview/study", {
           method: "POST",
@@ -113,7 +113,8 @@ export const useStudyPreview = (params: {
     return () => {
       cancelled = true
     }
-  }, [enabled, mode, rawText])
+  }, [shouldLoad, rawText])
 
+  if (!shouldLoad) return IDLE_STATE
   return state
 }

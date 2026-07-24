@@ -96,14 +96,17 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
   )
   const [contextDraft, setContextDraft] = useState(data.extraContext)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-
-  useEffect(() => {
-    if (!isBusy) {
-      setThresholdDraft(String(data.confidenceThreshold))
-      setMaxPagesDraft(String(data.maxDiscoverPages))
-      setContextDraft(data.extraContext)
-    }
-  }, [data.confidenceThreshold, data.maxDiscoverPages, data.extraContext, isBusy])
+  const [syncedKey, setSyncedKey] = useState(
+    () =>
+      `${data.confidenceThreshold}|${data.maxDiscoverPages}|${data.extraContext}`,
+  )
+  const nextSyncedKey = `${data.confidenceThreshold}|${data.maxDiscoverPages}|${data.extraContext}`
+  if (!isBusy && nextSyncedKey !== syncedKey) {
+    setSyncedKey(nextSyncedKey)
+    setThresholdDraft(String(data.confidenceThreshold))
+    setMaxPagesDraft(String(data.maxDiscoverPages))
+    setContextDraft(data.extraContext)
+  }
 
   const handlePlay = () => {
     if (isBusy) return

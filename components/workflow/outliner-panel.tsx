@@ -122,10 +122,12 @@ export const OutlinerPanel = () => {
   const [renamingId, setRenamingId] = React.useState<string | null>(null)
   const [renameValue, setRenameValue] = React.useState("")
 
-  const [artifacts, setArtifacts] = React.useState<CachedArtifactMeta[]>([])
+  const [artifacts, setArtifacts] = React.useState<CachedArtifactMeta[] | null>(
+    null,
+  )
   const [artifactDetail, setArtifactDetail] =
     React.useState<CachedArtifactDetail | null>(null)
-  const [artifactsLoading, setArtifactsLoading] = React.useState(false)
+  const artifactsLoading = activeTab === "data" && artifacts === null
 
   const [chatData, setChatData] = React.useState<ChatSessionsResult | null>(null)
   const [selectedSessionId, setSelectedSessionId] = React.useState<string | null>(
@@ -150,20 +152,48 @@ export const OutlinerPanel = () => {
 
   React.useEffect(() => {
     if (!ready) return
-    void refreshWorkspaces()
-  }, [ready, refreshWorkspaces, workspacesRevision, activeWorkspaceId])
+    let cancelled = false
+    void (async () => {
+      try {
+        const list = await listWorkspaces()
+        if (!cancelled) setWorkspaces(list)
+      } catch {
+        if (!cancelled) setWorkspaces([])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [ready, workspacesRevision, activeWorkspaceId])
 
   React.useEffect(() => {
     if (activeTab === "data") {
-      setArtifactsLoading(true)
+      let cancelled = false
       void listCachedArtifacts()
-        .then(setArtifacts)
-        .finally(() => setArtifactsLoading(false))
-    } else if (activeTab === "chat") {
+        .then((list) => {
+          if (!cancelled) setArtifacts(list)
+        })
+        .catch(() => {
+          if (!cancelled) setArtifacts([])
+        })
+      return () => {
+        cancelled = true
+      }
+    }
+    if (activeTab === "chat") {
       void getChatSessions().then(setChatData)
       void listTraces().then(setTraces)
     }
   }, [activeTab])
+
+  // Clear cached artifacts when leaving the data tab so the next visit reloads.
+  const [artifactsTab, setArtifactsTab] = React.useState(activeTab)
+  if (activeTab !== artifactsTab) {
+    setArtifactsTab(activeTab)
+    if (activeTab !== "data" && artifacts !== null) {
+      setArtifacts(null)
+    }
+  }
 
   const handleCreateWorkspace = async () => {
     const created = await createWorkspace({ title: "Untitled" })
@@ -247,7 +277,7 @@ export const OutlinerPanel = () => {
 
   const artifactsByNs = React.useMemo(() => {
     const groups: Partial<Record<CacheNamespace, CachedArtifactMeta[]>> = {}
-    for (const artifact of artifacts) {
+    for (const artifact of artifacts ?? []) {
       const list = groups[artifact.ns] ?? []
       list.push(artifact)
       groups[artifact.ns] = list
@@ -462,7 +492,7 @@ export const OutlinerPanel = () => {
                   <div className="flex flex-col gap-3 px-3 py-2 text-xs">
                     {artifactsLoading ? (
                       <p className="text-muted-foreground">Loading…</p>
-                    ) : artifacts.length === 0 ? (
+                    ) : (artifacts?.length ?? 0) === 0 ? (
                       <p className="text-muted-foreground">No cached data found.</p>
                     ) : (
                       (

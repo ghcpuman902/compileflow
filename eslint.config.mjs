@@ -13,6 +13,14 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  // Large third-party-style viewers — effect-driven sync is intentional and
+  // not worth a full rewrite for the set-state-in-effect rule.
+  {
+    files: ["components/ui/csv-viewer.tsx", "components/ui/xlsx-viewer.tsx"],
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

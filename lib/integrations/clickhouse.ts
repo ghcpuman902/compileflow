@@ -68,14 +68,14 @@ export function getClickHouseClient(): ClickHouseClient {
  * Run a read-only query and return the rows (JSONEachRow).
  * Satisfies the import in app/api/test/clickhouse/route.ts.
  */
-export async function executeQuery(sql: string): Promise<any[]> {
+export async function executeQuery(sql: string): Promise<Record<string, unknown>[]> {
   const client = getClickHouseClient();
   const resultSet = await client.query({
     query: sql,
     format: "JSONEachRow",
   });
   const rows = await resultSet.json();
-  return Array.isArray(rows) ? rows : [];
+  return Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
 }
 
 /**

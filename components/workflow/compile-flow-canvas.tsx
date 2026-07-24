@@ -849,11 +849,6 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       const maxProbe = factoryData?.maxDiscoverPages ?? 5
       const extraContext = factoryData?.extraContext ?? ""
 
-      const urlEdge = edgesRef.current.find(
-        (edge) => edge.target === factoryId && edge.targetHandle === "in",
-      )
-      const urlSourceId = urlEdge?.source ?? null
-
       const initialSteps = buildDiscoverSteps(urls.length)
       initialSteps[0] = { ...initialSteps[0], status: "running" }
 

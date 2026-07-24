@@ -15,7 +15,7 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
     "sandbox:snapshot": "tsx scripts/create-agent-browser-snapshot.ts",
-    "test:workflow": "vitest run tests/engine",
+    "test:workflow": "vitest run tests",
     "test:workflow:puffy": "vitest run tests/engine -t @puffy"
   },
   "dependencies": {

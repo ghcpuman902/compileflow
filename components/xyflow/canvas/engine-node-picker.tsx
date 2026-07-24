@@ -35,6 +35,14 @@ export const EngineNodePicker = ({
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [indexResetKey, setIndexResetKey] = useState(
+    () => `${query}::${allowedKinds?.join(",") ?? ""}`,
+  )
+  const nextIndexResetKey = `${query}::${allowedKinds?.join(",") ?? ""}`
+  if (nextIndexResetKey !== indexResetKey) {
+    setIndexResetKey(nextIndexResetKey)
+    setActiveIndex(0)
+  }
 
   const groups = useMemo(() => {
     const allowed = allowedKinds ? new Set(allowedKinds) : null
@@ -49,10 +57,6 @@ export const EngineNodePicker = ({
     () => groups.flatMap((group) => group.nodes),
     [groups],
   )
-
-  useEffect(() => {
-    setActiveIndex(0)
-  }, [query, allowedKinds])
 
   useEffect(() => {
     if (!autoFocus) return

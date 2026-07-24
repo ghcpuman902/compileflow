@@ -91,6 +91,14 @@ export const AddNodeMenu = ({
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
+  const [indexResetKey, setIndexResetKey] = useState(
+    () => `${query}::${allowedKinds?.join(",") ?? ""}::${candidates?.length ?? 0}`,
+  )
+  const nextIndexResetKey = `${query}::${allowedKinds?.join(",") ?? ""}::${candidates?.length ?? 0}`
+  if (nextIndexResetKey !== indexResetKey) {
+    setIndexResetKey(nextIndexResetKey)
+    setActiveIndex(0)
+  }
 
   useEffect(() => {
     const handler = (event: MouseEvent) => {
@@ -270,10 +278,6 @@ export const AddNodeMenu = ({
   }, [allowedKinds, candidates, query])
 
   const items = rows.filter((r) => r.type === "item")
-
-  useEffect(() => {
-    setActiveIndex(0)
-  }, [query, candidates, allowedKinds])
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { useReactFlow, type Viewport } from "@xyflow/react"
 
 import {
@@ -23,12 +23,14 @@ export const useCanvasViewportPersistence = ({
 }: UseCanvasViewportPersistenceArgs) => {
   const { getViewport, fitView } = useReactFlow()
   const initialFitStartedRef = useRef(false)
-  const [ready, setReady] = useState(false)
+  // `ready` is only read from the viewport-change callback, never rendered,
+  // so a ref avoids extra renders and setState-in-effect churn.
+  const readyRef = useRef(false)
 
   // Reset fit flag when workspace hydrate changes
   useEffect(() => {
     initialFitStartedRef.current = false
-    setReady(false)
+    readyRef.current = false
   }, [hydratedViewport])
 
   const defaultViewport = hydratedViewport ?? DEFAULT_CANVAS_VIEWPORT
@@ -37,7 +39,7 @@ export const useCanvasViewportPersistence = ({
   useEffect(() => {
     if (!persistenceEnabled) return
     if (!shouldInitialFit) {
-      setReady(true)
+      readyRef.current = true
       return
     }
     if (initialFitStartedRef.current) return
@@ -46,7 +48,7 @@ export const useCanvasViewportPersistence = ({
     void fitView(INITIAL_FIT_VIEW_OPTIONS).then(() => {
       writer.schedule({ viewport: getViewport() })
       writer.flush()
-      setReady(true)
+      readyRef.current = true
     })
   }, [fitView, getViewport, persistenceEnabled, shouldInitialFit, writer])
 
@@ -62,10 +64,10 @@ export const useCanvasViewportPersistence = ({
 
   const handleViewportChange = useCallback(
     (viewport: Viewport) => {
-      if (!persistenceEnabled || !ready) return
+      if (!persistenceEnabled || !readyRef.current) return
       writer.schedule({ viewport })
     },
-    [persistenceEnabled, ready, writer],
+    [persistenceEnabled, writer],
   )
 
   return {
