@@ -7,6 +7,7 @@ import { promisify } from "node:util"
 import type { Sandbox } from "@vercel/sandbox"
 import { getInspectBackend } from "@/lib/runtime/backends"
 import { withBrowserSandbox } from "@/lib/factory/browser"
+import { withRetry } from "@/lib/workflow/retry"
 
 const execFileAsync = promisify(execFile)
 
@@ -52,16 +53,22 @@ async function runAbInSandbox(
   return parseJsonLoose(stdout)
 }
 
+/** Best-effort cleanup commands should not be retried on failure. */
+const isCleanupCommand = (args: string[]): boolean => args.includes("close")
+
 /** Execute agent-browser with automatic local vs Sandbox routing. */
 export async function runAgentBrowser(
   args: string[],
   timeoutMs: number
 ): Promise<unknown> {
   const backend = getInspectBackend()
-  if (backend === "sandbox") {
-    return withBrowserSandbox((sandbox) => runAbInSandbox(sandbox, args))
-  }
-  return runAbLocal(args, timeoutMs)
+  const run =
+    backend === "sandbox"
+      ? () => withBrowserSandbox((sandbox) => runAbInSandbox(sandbox, args))
+      : () => runAbLocal(args, timeoutMs)
+
+  if (isCleanupCommand(args)) return run()
+  return withRetry(run, { attempts: 2, baseDelayMs: 750 })
 }
 
 export const isSandboxInspect = (): boolean => getInspectBackend() === "sandbox"

@@ -4,6 +4,7 @@
 import { generateText } from "ai"
 import { DEFAULT_CHAT_MODEL } from "@/lib/integrations/models"
 import { traceEvent } from "@/lib/trace/trace"
+import { withRetry } from "@/lib/workflow/retry"
 
 export { DEFAULT_CHAT_MODEL as DEFAULT_GEMINI_MODEL }
 
@@ -28,10 +29,30 @@ async function generateBuildText(
     })
   }
 
-  const { text } = await generateText({
-    model: MODEL,
-    messages: [{ role: "user", content: prompt }],
-  })
+  const { text } = await withRetry(
+    () =>
+      generateText({
+        model: MODEL,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    {
+      attempts: 2,
+      baseDelayMs: 1000,
+      onRetry: (error) => {
+        if (!opts.runId) return
+        void traceEvent({
+          runId: opts.runId,
+          stage: "stage2",
+          phase: "build",
+          kind: "model-retry",
+          payload: {
+            purpose: opts.purpose ?? "generate",
+            error: String(error).slice(0, 200),
+          },
+        })
+      },
+    },
+  )
 
   return text
 }
