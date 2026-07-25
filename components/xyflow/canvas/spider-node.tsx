@@ -2,7 +2,7 @@
 
 import { memo } from "react"
 import { NodeResizer, type NodeProps } from "@xyflow/react"
-import { Bug, CheckCircle2, Loader2, Play, TriangleAlert } from "lucide-react"
+import { Bug, CheckCircle2, Code2, Loader2, Play, TriangleAlert } from "lucide-react"
 
 import {
   BlenderInputSocket,
@@ -48,7 +48,8 @@ export const SpiderNode = memo(function SpiderNode({
   data,
   selected,
 }: NodeProps & { data: SpiderNodeData }) {
-  const { updateNodeData, runSpider } = useCompileFlow()
+  const { updateNodeData, runSpider, openSpiderInspect, inspectSpiderId } =
+    useCompileFlow()
   const { shellRef, userSized, handleResizeStart } = useFlowNodeLayout(
     id,
     MIN_HEIGHT,
@@ -60,8 +61,11 @@ export const SpiderNode = memo(function SpiderNode({
   const outputFamily = getSpiderOutputFamily(data)
   const interchangeFormats = getInterchangeFormats(outputFamily)
   const activeFormat = formatFromSpiderHandle(null, data)
-  const socketDisabled = isBuilding || isRunning
+  // Keep I/O dots connectable during build so factory text → spider → preview
+  // wiring stays visible and editable while the agent works.
+  const socketDisabled = isRunning
   const runFailures = data.run?.failures ?? []
+  const isInspecting = inspectSpiderId === id
 
   const handleFormatChange = (format: OutputFormat) => {
     updateNodeData(id, (current) => ({
@@ -122,24 +126,39 @@ export const SpiderNode = memo(function SpiderNode({
           <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden />
         ) : null}
 
-        {data.detached && canRun ? (
+        <div className="ml-auto flex items-center gap-0.5">
           <button
             type="button"
-            onClick={() => runSpider(id)}
-            className={cn(flowHeaderEmeraldControl, "ml-auto")}
-            title={`Run on all URLs (max ${data.maxInputUrls})`}
-            aria-label="Run spider on all URLs"
+            onClick={() => openSpiderInspect(id)}
+            className={cn(
+              flowHeaderEmeraldControl,
+              isInspecting && "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200",
+            )}
+            title="Inspect script generation"
+            aria-label="Inspect spider script"
+            aria-pressed={isInspecting}
           >
-            <Play className="size-3" />
+            <Code2 className="size-3" />
           </button>
-        ) : !data.detached ? (
-          <span
-            className="ml-auto font-mono text-[8px] text-violet-600 dark:text-violet-600"
-            title="Drag out of factory"
-          >
-            ⠿
-          </span>
-        ) : null}
+          {data.detached && canRun ? (
+            <button
+              type="button"
+              onClick={() => runSpider(id)}
+              className={flowHeaderEmeraldControl}
+              title={`Run on all URLs (max ${data.maxInputUrls})`}
+              aria-label="Run spider on all URLs"
+            >
+              <Play className="size-3" />
+            </button>
+          ) : !data.detached ? (
+            <span
+              className="font-mono text-[8px] text-violet-600 dark:text-violet-600"
+              title="Drag out of factory"
+            >
+              ⠿
+            </span>
+          ) : null}
+        </div>
       </div>
 
       <div
@@ -202,7 +221,8 @@ export const SpiderNode = memo(function SpiderNode({
 
         {data.buildStatus === "building" ? (
           <p className={cn(flowNodeDivider, "pt-1.5 font-mono text-[9px] text-violet-600 dark:text-violet-400")}>
-            Agent building & testing extractor…
+            {data.buildProgress?.detail ??
+              "Agent building & testing extractor…"}
           </p>
         ) : null}
 

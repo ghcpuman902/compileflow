@@ -18,6 +18,10 @@ export type CompileFlowActions = {
     factoryId: string,
     screenPosition: { x: number; y: number },
   ) => void
+  /** Open the right-side spider script inspect panel. */
+  openSpiderInspect: (spiderId: string) => void
+  closeSpiderInspect: () => void
+  inspectSpiderId: string | null
   getPreviewSourceId: (previewId: string) => string | null
   getNodeData: (nodeId: string) => FlowNodeData | null
   getNodeType: (nodeId: string) => string | null

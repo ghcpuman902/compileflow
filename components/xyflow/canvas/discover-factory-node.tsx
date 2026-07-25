@@ -39,10 +39,9 @@ import {
 } from "@/lib/flow/node-chrome"
 import { cn } from "@/lib/utils"
 import {
-  DEFAULT_CONFIDENCE_THRESHOLD,
-  MAX_PROBE_URLS,
-} from "@/lib/workflow/pipeline-config"
-import type { DiscoverFactoryData } from "@/lib/flow/canvas-types"
+  NODE_DEFAULT_SIZE,
+  type DiscoverFactoryData,
+} from "@/lib/flow/canvas-types"
 
 const ElapsedLabel = ({
   startedAt,
@@ -88,25 +87,33 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
   const isDone = data.phase === "done"
   const isBusy = isRunning || isBuilding
   const settingsDisabled = data.settingsLocked || isBusy || isDone || isSelectingOutput
-  const [thresholdDraft, setThresholdDraft] = useState(
-    String(data.confidenceThreshold),
-  )
-  const [maxPagesDraft, setMaxPagesDraft] = useState(
-    String(data.maxDiscoverPages),
-  )
-  const [contextDraft, setContextDraft] = useState(data.extraContext)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [syncedKey, setSyncedKey] = useState(
-    () =>
-      `${data.confidenceThreshold}|${data.maxDiscoverPages}|${data.extraContext}`,
-  )
+  const [drafts, setDrafts] = useState(() => ({
+    key: `${data.confidenceThreshold}|${data.maxDiscoverPages}|${data.extraContext}`,
+    threshold: String(data.confidenceThreshold),
+    maxPages: String(data.maxDiscoverPages),
+    context: data.extraContext,
+  }))
   const nextSyncedKey = `${data.confidenceThreshold}|${data.maxDiscoverPages}|${data.extraContext}`
-  if (!isBusy && nextSyncedKey !== syncedKey) {
-    setSyncedKey(nextSyncedKey)
-    setThresholdDraft(String(data.confidenceThreshold))
-    setMaxPagesDraft(String(data.maxDiscoverPages))
-    setContextDraft(data.extraContext)
+  // Adjust drafts during render when upstream node data changes (React-supported
+  // pattern). Single setState so we cannot nest multiple updates per render.
+  if (!isBusy && nextSyncedKey !== drafts.key) {
+    setDrafts({
+      key: nextSyncedKey,
+      threshold: String(data.confidenceThreshold),
+      maxPages: String(data.maxDiscoverPages),
+      context: data.extraContext,
+    })
   }
+  const thresholdDraft = drafts.threshold
+  const maxPagesDraft = drafts.maxPages
+  const contextDraft = drafts.context
+  const setThresholdDraft = (value: string) =>
+    setDrafts((current) => ({ ...current, threshold: value }))
+  const setMaxPagesDraft = (value: string) =>
+    setDrafts((current) => ({ ...current, maxPages: value }))
+  const setContextDraft = (value: string) =>
+    setDrafts((current) => ({ ...current, context: value }))
 
   const handlePlay = () => {
     if (isBusy) return
@@ -165,7 +172,7 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
       className={cn(
         flowNodeShell(selected, {
           rounded: "md",
-          extra: cn("border-2", flowDiscoverShell),
+          extra: cn("flex flex-col border-2", flowDiscoverShell),
           borderDefault: flowBorderVioletDefault,
           borderSelected: flowBorderVioletSelected,
           clipContent: false,
@@ -223,6 +230,7 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
         </div>
       </div>
 
+      <div className="flex min-h-0 flex-1 flex-col">
       <div className="nodrag nowheel min-h-0 flex-1 overflow-y-auto p-3">
         {data.phase === "idle" && !data.embeddedSpider ? (
           <div className="space-y-3">
@@ -327,7 +335,9 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
               {data.pendingDiscovery.suggestions.map((suggestion, index) => {
                 const selected = (data.selectedSuggestionIndex ?? 0) === index
                 return (
-                  <li key={`${suggestion.family}-${index}`}>
+                  <li
+                    key={`${suggestion.family}:${suggestion.label}:${suggestion.confidence}`}
+                  >
                     <button
                       type="button"
                       onClick={() =>
@@ -367,13 +377,27 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
               onPointerDown={(event) => event.stopPropagation()}
               className="nodrag w-full rounded border border-emerald-500 bg-emerald-50 py-1.5 font-mono text-[10px] text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-900/50"
             >
-              Build & freeze spider
+              Build spider on canvas
             </button>
           </div>
         ) : null}
 
         {data.embeddedSpider ? (
           <EmbeddedSpiderCard factoryId={id} spider={data.embeddedSpider} />
+        ) : null}
+
+        {data.spiderNested && data.spiderNodeId && !data.embeddedSpider ? (
+          <p
+            className={cn(
+              "mt-2 pt-2 font-mono text-[9px] text-emerald-700 dark:text-emerald-400",
+              flowNodeDivider,
+              "border-emerald-200 dark:border-emerald-900/30",
+            )}
+          >
+            {data.phase === "building"
+              ? "Spider spawned with I/O sockets · agent building extractor…"
+              : "Spider nested below · drag outward to detach · Inspect for script"}
+          </p>
         ) : null}
 
         {isDone && data.embeddedSpider ? (
@@ -386,13 +410,22 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
           <p className="mt-2 font-mono text-[10px] text-destructive">{data.error}</p>
         ) : null}
 
-        {isRunning && !data.embeddedSpider ? (
+        {isRunning && !data.embeddedSpider && !data.spiderNested ? (
           <div className="mt-3 flex min-h-[72px] items-center justify-center rounded border border-dashed border-violet-300 bg-violet-50/60 animate-pulse dark:border-violet-800/40 dark:bg-violet-950/10">
             <span className="font-mono text-[9px] text-violet-700 dark:text-violet-600">
               Waiting for discovery API…
             </span>
           </div>
         ) : null}
+      </div>
+
+      {data.spiderNested && data.spiderNodeId && !data.embeddedSpider ? (
+        <div
+          className="pointer-events-none shrink-0 px-3 pb-3"
+          style={{ height: NODE_DEFAULT_SIZE.spider.height + 12 }}
+          aria-hidden
+        />
+      ) : null}
       </div>
 
       <Handle
@@ -405,19 +438,4 @@ export const DiscoverFactoryNode = memo(function DiscoverFactoryNode({
       />
     </div>
   )
-})
-
-export const makeDiscoverFactoryData = (): DiscoverFactoryData => ({
-  kind: "discover-factory",
-  confidenceThreshold: DEFAULT_CONFIDENCE_THRESHOLD,
-  maxDiscoverPages: MAX_PROBE_URLS,
-  extraContext: "",
-  phase: "idle",
-  settingsLocked: false,
-  activitySteps: [],
-  spiderNodeId: null,
-  embeddedSpider: null,
-  discovery: null,
-  pendingDiscovery: null,
-  selectedSuggestionIndex: 0,
 })

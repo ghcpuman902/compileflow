@@ -62,7 +62,7 @@ export const MiniBrowserFrame = memo(function MiniBrowserFrame({
         key={proxySrc}
         title={title ?? `Mini browser: ${url}`}
         src={proxySrc}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        sandbox="allow-scripts allow-forms allow-popups"
         className="min-h-0 flex-1 border-0 bg-background"
         referrerPolicy="no-referrer"
       />

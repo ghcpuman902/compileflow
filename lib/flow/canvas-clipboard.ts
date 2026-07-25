@@ -52,6 +52,8 @@ export const sanitizeNodeDataForCopy = (data: FlowNodeData): FlowNodeData => {
         pendingDiscovery: null,
         selectedSuggestionIndex: 0,
         spiderNodeId: null,
+        previewNodeId: null,
+        spiderNested: false,
         embeddedSpider: null,
         discovery: null,
       }
@@ -110,9 +112,11 @@ export const collectClipboardPayload = (
     }
   })
 
-  const clonedEdges = edges
-    .filter((edge) => selectedIds.has(edge.source) && selectedIds.has(edge.target))
-    .map((edge) => ({ ...edge, selected: false }))
+  const clonedEdges: Edge[] = []
+  for (const edge of edges) {
+    if (!selectedIds.has(edge.source) || !selectedIds.has(edge.target)) continue
+    clonedEdges.push({ ...edge, selected: false })
+  }
 
   return { nodes: clonedNodes, edges: clonedEdges }
 }

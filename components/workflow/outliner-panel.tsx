@@ -3,7 +3,6 @@
 import * as React from "react"
 import {
   ArrowLeft,
-  Circle,
   Copy,
   Database,
   MessageSquare,
@@ -15,6 +14,7 @@ import {
 import { cn } from "@/lib/utils"
 import { AppBrand } from "@/components/brand/app-brand"
 import { SponsorStrip } from "@/components/sponsors"
+import { WorkspaceStarterIcon } from "@/components/workflow/workspace-starter-icon"
 import {
   SidebarContent,
   SidebarFooter,
@@ -42,7 +42,6 @@ import {
 import type { ChatMessage } from "@/lib/chat/local-chat-store"
 import type { TraceEvent } from "@/lib/trace/trace"
 import type { CacheNamespace } from "@/lib/cache/fs-cache"
-import type { FlowNodeKind } from "@/lib/flow/canvas-types"
 import {
   createWorkspace,
   deleteWorkspace,
@@ -52,38 +51,6 @@ import {
   type WorkspaceMeta,
 } from "@/lib/flow/workspace-store"
 import { useWorkspaceCanvas } from "@/components/workflow/workspace-canvas-context"
-
-const paletteItems: {
-  id: string
-  label: string
-  hint: string
-  kind?: FlowNodeKind
-  engineKind?: string
-  disabled?: boolean
-}[] = [
-  { id: "url", label: "Text", hint: "Add text / URL node", kind: "url" },
-  {
-    id: "common",
-    label: "Transform",
-    hint: "Add transform (text-input)",
-    kind: "common",
-    engineKind: "text-input",
-  },
-  { id: "llm", label: "LLM (Gemini)", hint: "Add LLM node", kind: "llm" },
-  {
-    id: "discover-factory",
-    label: "Discover factory",
-    hint: "Add discover factory",
-    kind: "discover-factory",
-  },
-  {
-    id: "spider",
-    label: "Spider",
-    hint: "Spawned by discover",
-    disabled: true,
-  },
-  { id: "preview", label: "Preview", hint: "Add preview node", kind: "preview" },
-]
 
 const NS_LABELS: Record<Exclude<CacheNamespace, "traces">, string> = {
   raw: "Raw pages",
@@ -113,7 +80,6 @@ export const OutlinerPanel = () => {
     nodeCount,
     workspacesRevision,
     bumpWorkspacesRevision,
-    requestAddNode,
     ready,
   } = useWorkspaceCanvas()
 
@@ -137,9 +103,11 @@ export const OutlinerPanel = () => {
   const [traces, setTraces] = React.useState<TraceMeta[]>([])
   const [selectedTraceId, setSelectedTraceId] = React.useState<string | null>(null)
   const [traceEvents, setTraceEvents] = React.useState<TraceEvent[]>([])
-  const [expandedEventIndex, setExpandedEventIndex] = React.useState<number | null>(
+  const [expandedEventIndex, setExpandedEventIndex] = React.useState<string | null>(
     null,
   )
+  const [generatingDemo, setGeneratingDemo] = React.useState(false)
+  const generatingDemoRef = React.useRef(false)
 
   const refreshWorkspaces = React.useCallback(async () => {
     try {
@@ -369,9 +337,12 @@ export const OutlinerPanel = () => {
                               <SidebarMenuButton
                                 isActive={isActive}
                                 onClick={() => handleSelectWorkspace(workspace.id)}
-                                className="flex-1"
+                                className="flex-1 gap-2"
                                 tooltip={workspace.title}
                               >
+                                <WorkspaceStarterIcon
+                                  templateId={workspace.starterTemplateId}
+                                />
                                 <span className="truncate">{workspace.title}</span>
                                 <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
                                   {displayCount}
@@ -413,45 +384,6 @@ export const OutlinerPanel = () => {
                     })
                   )}
                 </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            <SidebarGroup>
-              <SidebarGroupLabel>Node palette</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {paletteItems.map((item) => (
-                    <SidebarMenuItem key={item.id}>
-                      <SidebarMenuButton
-                        tooltip={item.hint}
-                        disabled={item.disabled}
-                        onClick={() => {
-                          if (item.disabled || !item.kind) return
-                          requestAddNode({
-                            kind: item.kind,
-                            engineKind: item.engineKind,
-                          })
-                        }}
-                      >
-                        <Circle
-                          className={cn(
-                            "size-2 shrink-0 fill-current text-muted-foreground",
-                            item.disabled && "opacity-40",
-                          )}
-                          aria-hidden
-                        />
-                        <span className={cn(item.disabled && "opacity-40")}>
-                          {item.label}
-                        </span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-                <p className="px-3 pb-2 text-[10px] text-muted-foreground">
-                  {nodeCount === 0
-                    ? "Canvas is empty — add a node to start"
-                    : "Click to add at canvas center · Shift+A at cursor"}
-                </p>
               </SidebarGroupContent>
             </SidebarGroup>
           </TabsContent>
@@ -607,13 +539,13 @@ export const OutlinerPanel = () => {
                     {traceEvents.length === 0 ? (
                       <p className="text-muted-foreground">No events.</p>
                     ) : (
-                      traceEvents.map((event, index) => (
+                      traceEvents.map((event) => (
                         <button
-                          key={`${event.ts}-${event.kind}-${index}`}
+                          key={`${event.ts}:${event.kind}:${event.phase}`}
                           type="button"
                           onClick={() =>
                             setExpandedEventIndex((current) =>
-                              current === index ? null : index,
+                              current === event.ts ? null : event.ts,
                             )
                           }
                           className="rounded border border-border bg-muted/50 px-2 py-1.5 text-left hover:bg-muted"
@@ -627,7 +559,7 @@ export const OutlinerPanel = () => {
                           <p className="text-[10px] text-muted-foreground">
                             {event.ts}
                           </p>
-                          {expandedEventIndex === index && event.payload ? (
+                          {expandedEventIndex === event.ts && event.payload ? (
                             <pre className="mt-1 max-h-40 overflow-auto font-mono text-[10px] whitespace-pre-wrap break-all">
                               {JSON.stringify(event.payload, null, 2)}
                             </pre>
@@ -679,17 +611,27 @@ export const OutlinerPanel = () => {
 
                       <button
                         type="button"
+                        disabled={generatingDemo}
                         onClick={async () => {
-                          const res = await fetch("/api/chat/demo", {
-                            method: "POST",
-                          })
-                          if (res.ok) {
-                            getChatSessions().then(setChatData)
+                          if (generatingDemoRef.current) return
+                          generatingDemoRef.current = true
+                          setGeneratingDemo(true)
+                          try {
+                            const res = await fetch("/api/chat/demo", {
+                              method: "POST",
+                            })
+                            if (!res.ok) return
+                            setChatData(await getChatSessions())
+                          } catch {
+                            // Demo generation is best-effort in the sidebar.
+                          } finally {
+                            generatingDemoRef.current = false
+                            setGeneratingDemo(false)
                           }
                         }}
-                        className="mt-1 rounded bg-primary px-2 py-1 font-medium text-primary-foreground hover:opacity-90"
+                        className="mt-1 rounded bg-primary px-2 py-1 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
                       >
-                        + Generate Demo Session
+                        {generatingDemo ? "Generating…" : "+ Generate Demo Session"}
                       </button>
                     </div>
                   </SidebarGroupContent>
@@ -734,7 +676,7 @@ export const OutlinerPanel = () => {
 
       <SidebarFooter className="border-t border-sidebar-border">
         <p className="truncate px-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-          Discover factory spawns spiders · drag out to wire preview
+          Starter flows ship as workspaces · Shift+A adds nodes
         </p>
         <SponsorStrip variant="sidebar" />
       </SidebarFooter>

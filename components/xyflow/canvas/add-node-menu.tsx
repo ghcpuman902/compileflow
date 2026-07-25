@@ -213,8 +213,9 @@ export const AddNodeMenu = ({
         }
 
     const out: Row[] = []
+    const allowedKindSet = allowedKinds ? new Set(allowedKinds) : null
     const legacyVisible = LEGACY_ADDABLE.filter((node) =>
-      allowedKinds ? allowedKinds.includes(node.id) : true,
+      allowedKindSet ? allowedKindSet.has(node.id) : true,
     ).filter(
       (node) =>
         !q ||
@@ -305,8 +306,12 @@ export const AddNodeMenu = ({
   const menuWidth = 280
   const menuHeight = Math.min(360, 88 + Math.min(items.length, 12) * 36)
   const cursorOffset = 12
-  const left = Math.min(x + cursorOffset, window.innerWidth - menuWidth - 8)
-  const top = Math.min(y + cursorOffset, window.innerHeight - menuHeight - 8)
+  const viewportWidth =
+    typeof window === "undefined" ? menuWidth + x + 16 : window.innerWidth
+  const viewportHeight =
+    typeof window === "undefined" ? menuHeight + y + 16 : window.innerHeight
+  const left = Math.min(x + cursorOffset, viewportWidth - menuWidth - 8)
+  const top = Math.min(y + cursorOffset, viewportHeight - menuHeight - 8)
 
   let itemCounter = -1
 

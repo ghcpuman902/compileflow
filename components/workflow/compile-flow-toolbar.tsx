@@ -12,7 +12,6 @@ import {
   Upload,
 } from "lucide-react"
 
-import { AppBrand } from "@/components/brand/app-brand"
 import { ThemeToggle } from "@/components/workflow/theme-toggle"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import {
@@ -128,8 +127,6 @@ export const CompileFlowToolbar = ({
     <header className="z-30 flex h-10 shrink-0 items-center justify-between border-b border-border bg-background px-3">
       <div className="flex min-w-0 items-center gap-3">
         <SidebarTrigger className="text-muted-foreground" />
-        <AppBrand showTagline={false} />
-        <div className="h-4 w-px bg-border" />
         {editing ? (
           <form
             onSubmit={(event) => {
@@ -153,24 +150,32 @@ export const CompileFlowToolbar = ({
             />
           </form>
         ) : (
-          <button
-            type="button"
-            onClick={handleStartEditing}
-            className="group flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 hover:bg-muted"
-            aria-label="Rename workspace"
-          >
-            <span className="truncate text-sm font-medium text-foreground">
+          <div className="group flex min-w-0 items-center gap-1 rounded px-1 py-0.5 hover:bg-muted">
+            <button
+              type="button"
+              onDoubleClick={handleStartEditing}
+              className="min-w-0 truncate text-left text-sm font-medium text-foreground"
+              aria-label="Double-click to rename workspace"
+              title="Double-click to rename"
+            >
               {activeWorkspaceTitle}
-            </span>
-            <Pencil className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-          </button>
+            </button>
+            <button
+              type="button"
+              onClick={handleStartEditing}
+              className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+              aria-label="Rename workspace"
+            >
+              <Pencil className="size-3" aria-hidden />
+            </button>
+          </div>
         )}
         <SaveIndicator saveState={saveState} />
         <div className="hidden h-4 w-px bg-border sm:block" />
         <button
           type="button"
           onClick={onAddNode}
-          className="group hidden items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition-all hover:border-border hover:bg-muted hover:text-foreground sm:flex"
+          className="group hidden items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground sm:flex"
           aria-label="Add node (Shift+A)"
         >
           <Plus className="size-3 transition-colors group-hover:text-primary" />

@@ -4,16 +4,27 @@
  */
 import type { Edge, Node, Viewport } from "@xyflow/react"
 
+import {
+  buildFlowPreset,
+  FLOW_PRESETS,
+  type FlowPresetId,
+} from "@/lib/flow/flow-presets"
+import { STARTER_WORKSPACE_IDS } from "@/lib/flow/starter-templates"
+
 export const WORKSPACE_DB_NAME = "compileflow"
 export const WORKSPACE_DB_VERSION = 1
 export const WORKSPACE_STORE_NAME = "workspaces"
 export const ACTIVE_WORKSPACE_KEY = "compileflow:activeWorkspaceId"
+/** Anonymous owner key until auth — workspaces migrate to user id on login. */
+export const LOCAL_OWNER_KEY = "compileflow:localOwnerKey"
 
 export type WorkspaceMeta = {
   id: string
   title: string
   updatedAt: string
   nodeCount: number
+  /** Set when workspace was seeded from a starter template. */
+  starterTemplateId?: FlowPresetId
 }
 
 export type WorkspaceRecord = {
@@ -23,6 +34,9 @@ export type WorkspaceRecord = {
   nodes: Node[]
   edges: Edge[]
   viewport?: Viewport
+  starterTemplateId?: FlowPresetId
+  /** Scoped to anonymous or authenticated user once login ships. */
+  ownerKey?: string
 }
 
 const isBrowser = () => typeof window !== "undefined" && typeof indexedDB !== "undefined"
@@ -59,9 +73,65 @@ const toMeta = (record: WorkspaceRecord): WorkspaceMeta => ({
   title: record.title,
   updatedAt: record.updatedAt,
   nodeCount: record.nodes.length,
+  starterTemplateId: record.starterTemplateId,
 })
 
+/** Anonymous device owner until login — replace with session user id later. */
+export const getOrCreateLocalOwnerKey = (): string => {
+  if (typeof window === "undefined") return "anonymous"
+  try {
+    const existing = localStorage.getItem(LOCAL_OWNER_KEY)
+    if (existing) return existing
+    const created = crypto.randomUUID()
+    localStorage.setItem(LOCAL_OWNER_KEY, created)
+    return created
+  } catch {
+    return "anonymous"
+  }
+}
+
+/** Resolve workspaces for the current owner (local now, user id after auth). */
+export const getWorkspaceOwnerKey = (): string => getOrCreateLocalOwnerKey()
+
+const matchesOwner = (record: WorkspaceRecord, ownerKey: string): boolean =>
+  !record.ownerKey || record.ownerKey === ownerKey
+
+const sortWorkspaces = (records: WorkspaceRecord[]): WorkspaceMeta[] =>
+  records
+    .map(toMeta)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+
+export const seedStarterWorkspaces = async (
+  ownerKey: string,
+): Promise<WorkspaceRecord[]> => {
+  const now = Date.now()
+  const records: WorkspaceRecord[] = []
+
+  for (const [index, preset] of FLOW_PRESETS.entries()) {
+    const center = preset.seedCenter ?? { x: 400, y: 300 }
+    const graph = buildFlowPreset(preset.id, center)
+    const nodes = graph.nodes.map((node) => ({ ...node, selected: false }))
+
+    records.push({
+      id: STARTER_WORKSPACE_IDS[preset.id],
+      title: preset.label,
+      updatedAt: new Date(now - index * 1000).toISOString(),
+      nodes,
+      edges: graph.edges,
+      starterTemplateId: preset.id,
+      ownerKey,
+    })
+  }
+
+  for (const record of records) {
+    await saveWorkspace(record)
+  }
+
+  return records
+}
+
 export const listWorkspaces = async (): Promise<WorkspaceMeta[]> => {
+  const ownerKey = getWorkspaceOwnerKey()
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(WORKSPACE_STORE_NAME, "readonly")
@@ -69,12 +139,10 @@ export const listWorkspaces = async (): Promise<WorkspaceMeta[]> => {
     const request = store.getAll()
 
     request.onsuccess = () => {
-      const records = (request.result as WorkspaceRecord[]) ?? []
-      resolve(
-        records
-          .map(toMeta)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      const records = ((request.result as WorkspaceRecord[]) ?? []).filter(
+        (record) => matchesOwner(record, ownerKey),
       )
+      resolve(sortWorkspaces(records))
     }
     request.onerror = () => reject(request.error ?? new Error("Failed to list workspaces"))
   })
@@ -110,6 +178,8 @@ export const createWorkspace = async (options?: {
   nodes?: Node[]
   edges?: Edge[]
   viewport?: Viewport
+  starterTemplateId?: FlowPresetId
+  ownerKey?: string
 }): Promise<WorkspaceRecord> => {
   const now = new Date().toISOString()
   const record: WorkspaceRecord = {
@@ -119,6 +189,8 @@ export const createWorkspace = async (options?: {
     nodes: options?.nodes ?? [],
     edges: options?.edges ?? [],
     viewport: options?.viewport,
+    starterTemplateId: options?.starterTemplateId,
+    ownerKey: options?.ownerKey ?? getWorkspaceOwnerKey(),
   }
   await saveWorkspace(record)
   return record
@@ -140,6 +212,7 @@ export const duplicateWorkspace = async (
     nodes: structuredClone(existing.nodes),
     edges: structuredClone(existing.edges),
     viewport: existing.viewport ? { ...existing.viewport } : undefined,
+    ownerKey: existing.ownerKey ?? getWorkspaceOwnerKey(),
   })
 }
 
@@ -196,6 +269,16 @@ export const createDebouncedWorkspaceWriter = (
   let timer: ReturnType<typeof setTimeout> | null = null
   let pending: WorkspaceGraphPatch = {}
   let writing: Promise<void> = Promise.resolve()
+  // Skip duplicate notifications — callers often `schedule` on every nodes/edges
+  // reference change; re-notifying "dirty" each time can cascade into
+  // maximum-update-depth when the listener is a React setState.
+  let lastNotified: WorkspaceSaveState | null = null
+
+  const notify = (state: WorkspaceSaveState) => {
+    if (lastNotified === state) return
+    lastNotified = state
+    onSaveStateChange?.(state)
+  }
 
   const flush = () => {
     if (timer) {
@@ -212,7 +295,7 @@ export const createDebouncedWorkspaceWriter = (
       return
     }
 
-    onSaveStateChange?.("saving")
+    notify("saving")
     writing = writing
       .then(async () => {
         const existing = await getWorkspace(workspaceId)
@@ -226,17 +309,18 @@ export const createDebouncedWorkspaceWriter = (
           viewport: patch.viewport ?? existing.viewport,
           updatedAt: new Date().toISOString(),
         })
-        if (!timer) onSaveStateChange?.("saved")
+        // A newer schedule() may have queued work while we were writing.
+        if (!timer) notify("saved")
       })
       .catch(() => {
-        onSaveStateChange?.("error")
+        notify("error")
       })
   }
 
   return {
     schedule(patch) {
       pending = { ...pending, ...patch }
-      onSaveStateChange?.("dirty")
+      notify("dirty")
       if (timer) clearTimeout(timer)
       timer = setTimeout(flush, delayMs)
     },
@@ -251,15 +335,16 @@ export const createDebouncedWorkspaceWriter = (
 
 /**
  * Ensure at least one workspace exists and return the active id + record.
- * Creates a default empty workspace on first visit.
+ * Seeds starter workspaces on first visit for this owner.
  */
 export const ensureActiveWorkspace = async (): Promise<WorkspaceRecord> => {
+  const ownerKey = getWorkspaceOwnerKey()
   const existing = await listWorkspaces()
   const preferredId = readActiveWorkspaceId()
 
   if (preferredId) {
     const preferred = await getWorkspace(preferredId)
-    if (preferred) return preferred
+    if (preferred && matchesOwner(preferred, ownerKey)) return preferred
   }
 
   if (existing.length > 0) {
@@ -270,7 +355,8 @@ export const ensureActiveWorkspace = async (): Promise<WorkspaceRecord> => {
     }
   }
 
-  const created = await createWorkspace({ title: "Untitled" })
-  writeActiveWorkspaceId(created.id)
-  return created
+  const seeded = await seedStarterWorkspaces(ownerKey)
+  const first = seeded[0]!
+  writeActiveWorkspaceId(first.id)
+  return first
 }

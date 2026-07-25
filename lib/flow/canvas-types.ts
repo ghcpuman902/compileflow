@@ -62,6 +62,13 @@ export type SpiderBuildResult = {
   records?: unknown[]
 }
 
+/** Live Stage-2 build progress streamed into the spider + inspect panel. */
+export type SpiderBuildProgress = {
+  step: string
+  detail?: string
+  history: Array<{ step: string; detail?: string; at: number }>
+}
+
 /** A single URL that failed inspection or extraction during a spider run. */
 export type SpiderRunFailure = {
   url: string
@@ -103,6 +110,12 @@ export type SpiderPayload = {
   buildStatus: SpiderBuildStatus
   build?: SpiderBuildResult
   buildError?: string
+  /** Live schema/codegen/test progress while buildStatus is "building". */
+  buildProgress?: SpiderBuildProgress
+  /** Frozen extractor source (collection path) — available after build. */
+  toolSource?: string
+  /** Frozen extractor schema (collection path). */
+  toolSchema?: Record<string, unknown>
   runState: SpiderRunState
   run?: SpiderRunResult
   runError?: string
@@ -130,7 +143,11 @@ export type DiscoverFactoryData = {
   selectedSuggestionIndex?: number
   /** Pre-assigned id used when the spider is materialized onto the canvas */
   spiderNodeId: string | null
-  /** Spider rendered inside the factory until dragged out */
+  /** Auto-spawned preview node wired to the spider output */
+  previewNodeId?: string | null
+  /** True while the spider node is parented inside this factory's slot. */
+  spiderNested?: boolean
+  /** Spider rendered inside the factory until dragged out (legacy extract path) */
   embeddedSpider: SpiderPayload | null
   discovery: QuickDiscoveryResult | null
   error?: string
@@ -192,3 +209,18 @@ export const NODE_DEFAULT_SIZE: Record<
 }
 
 export const FACTORY_EXPANDED_HEIGHT = 420
+
+/** Padding around a nested (non-detached) spider inside the factory slot. */
+export const FACTORY_SPIDER_INSET = {
+  x: 36,
+  /** Vertical space reserved above the spider for activity / status. */
+  contentAbove: 248,
+  bottom: 14,
+} as const
+
+/** Factory height when a spider is nested in the bottom slot. */
+export const factoryHeightWithNestedSpider = (spiderHeight: number) =>
+  FACTORY_SPIDER_INSET.contentAbove +
+  spiderHeight +
+  FACTORY_SPIDER_INSET.bottom
+

@@ -4,6 +4,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -38,13 +39,15 @@ import {
   CompileFlowProvider,
   type CompileFlowActions,
 } from "@/components/xyflow/canvas/compile-flow-context"
-import { makeDiscoverFactoryData } from "@/components/xyflow/canvas/discover-factory-node"
+import { makeDiscoverFactoryData } from "@/lib/flow/discover-factory-data"
 import { canvasNodeTypes } from "@/components/xyflow/canvas/node-types"
 import { CompileFlowToolbar } from "@/components/workflow/compile-flow-toolbar"
 import type { QuickDiscoveryResult } from "@/lib/discovery/quick-discover"
 import {
   FACTORY_EXPANDED_HEIGHT,
+  FACTORY_SPIDER_INSET,
   NODE_DEFAULT_SIZE,
+  factoryHeightWithNestedSpider,
   type DiscoverFactoryData,
   type FlowNodeData,
   type FlowNodeKind,
@@ -109,8 +112,15 @@ import {
   useWorkspaceCanvas,
   type AddNodeRequest,
 } from "@/components/workflow/workspace-canvas-context"
+import {
+  defaultInterchangeFormat,
+  getSpiderOutputFamily,
+  spiderOutputHandleId,
+} from "@/lib/workflow/spider-output"
+import { SpiderInspectPanel } from "@/components/workflow/spider-inspect-panel"
 
 const DEFAULT_MAX_INPUT_URLS = 25
+const SPAWN_GAP_X = 72
 
 const edgeStyle = { stroke: "var(--flow-edge-stroke)", strokeWidth: 1.5 }
 const markerEnd = {
@@ -250,11 +260,16 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
   const nodesRef = useRef(nodes)
   const edgesRef = useRef(edges)
-  nodesRef.current = nodes
-  edgesRef.current = edges
+  useEffect(() => {
+    nodesRef.current = nodes
+    edgesRef.current = edges
+  }, [nodes, edges])
 
   // ----- Undo/redo history (structural changes only) -----
-  const historyRef = useRef<CanvasHistory>(createCanvasHistory())
+  const historyRef = useRef<CanvasHistory | null>(null)
+  if (historyRef.current === null) {
+    historyRef.current = createCanvasHistory()
+  }
   const snapshotGuardRef = useRef(false)
 
   /**
@@ -267,14 +282,18 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     window.setTimeout(() => {
       snapshotGuardRef.current = false
     }, 0)
-    historyRef.current = pushSnapshot(historyRef.current, {
+    const history = historyRef.current
+    if (!history) return
+    historyRef.current = pushSnapshot(history, {
       nodes: nodesRef.current,
       edges: edgesRef.current,
     })
   }, [])
 
   const handleUndo = useCallback(() => {
-    const result = undoCanvasHistory(historyRef.current, {
+    const history = historyRef.current
+    if (!history) return
+    const result = undoCanvasHistory(history, {
       nodes: nodesRef.current,
       edges: edgesRef.current,
     })
@@ -285,7 +304,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   }, [setEdges, setNodes])
 
   const handleRedo = useCallback(() => {
-    const result = redoCanvasHistory(historyRef.current, {
+    const history = historyRef.current
+    if (!history) return
+    const result = redoCanvasHistory(history, {
       nodes: nodesRef.current,
       edges: edgesRef.current,
     })
@@ -350,7 +371,16 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     candidates?: ConnectionCandidate[]
     allowedKinds?: FlowNodeKind[]
   } | null>(null)
+  const [inspectSpiderId, setInspectSpiderId] = useState<string | null>(null)
   const canvasAreaRef = useRef<HTMLDivElement>(null)
+
+  const openSpiderInspect = useCallback((spiderId: string) => {
+    setInspectSpiderId(spiderId)
+  }, [])
+
+  const closeSpiderInspect = useCallback(() => {
+    setInspectSpiderId(null)
+  }, [])
 
   const updateNodeData = useCallback(
     (nodeId: string, updater: (data: FlowNodeData) => FlowNodeData) => {
@@ -371,9 +401,12 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     const incoming = edgesRef.current.filter(
       (edge) => edge.target === targetId && edge.targetHandle === "in",
     )
+    const nodeById = new Map(
+      nodesRef.current.map((node) => [node.id, node] as const),
+    )
     const urls: string[] = []
     for (const edge of incoming) {
-      const source = nodesRef.current.find((node) => node.id === edge.source)
+      const source = nodeById.get(edge.source)
       if (source?.type === "url") {
         urls.push(...parseUrlLines((source.data as UrlNodeData).url))
       }
@@ -450,6 +483,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       patchSpider(factoryId, spiderId, () => ({
         buildStatus: "building",
         buildError: undefined,
+        buildProgress: { step: "start", detail: "Starting build…", history: [] },
+        toolSource: undefined,
+        toolSchema: undefined,
       }))
 
       const controller = beginFactoryRequest(factoryId)
@@ -478,6 +514,10 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         repairCount: number
         buildModelCalls: number
         agent?: "cursor" | "gemini"
+        tool?: {
+          source: string
+          schema: Record<string, unknown>
+        }
       }
 
       try {
@@ -511,6 +551,24 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           (event) => {
             if (event.type === "progress") {
               setBuildStepDetail(event.detail)
+              const entry = {
+                step: event.step,
+                detail: event.detail,
+                at: Date.now(),
+              }
+              patchSpider(factoryId, spiderId, (current) => {
+                const history = [
+                  ...(current.buildProgress?.history ?? []),
+                  entry,
+                ].slice(-32)
+                return {
+                  buildProgress: {
+                    step: event.step,
+                    detail: event.detail,
+                    history,
+                  },
+                }
+              })
             } else if (event.type === "result") {
               artifact = event.artifact
             } else if (event.type === "error") {
@@ -525,6 +583,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
         patchSpider(factoryId, spiderId, () => ({
           buildStatus: "approved",
+          buildProgress: undefined,
+          toolSource: built.tool?.source,
+          toolSchema: built.tool?.schema,
           build: {
             family: built.family,
             format: built.format,
@@ -624,9 +685,15 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             maxInputUrls: spider.maxInputUrls,
           }),
         })
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          throw new Error(
+            payload?.error || `Run failed (${response.status})`,
+          )
+        }
         const payload = await response.json()
-        if (!response.ok || payload.error || !payload.result) {
-          throw new Error(payload.error || `Run failed (${response.status})`)
+        if (payload.error || !payload.result) {
+          throw new Error(payload.error || "Run failed")
         }
 
         patchSpider(spider.factoryId, spiderId, () => ({
@@ -724,6 +791,220 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     [setNodes],
   )
 
+  /**
+   * Spawn spider nested inside an expanded Discover factory slot (with live
+   * I/O sockets), auto-wire text → spider → preview, and open inspect.
+   */
+  const spawnSpiderGraph = useCallback(
+    (
+      factoryId: string,
+      discovery: QuickDiscoveryResult,
+      suggestion: Suggestion,
+      urlSourceId: string | null,
+    ) => {
+      const factory = nodesRef.current.find((node) => node.id === factoryId)
+      if (!factory) return null
+
+      const spiderId = makeCanvasNodeId("spider")
+      const previewId = makeCanvasNodeId("preview")
+      const selection = selectionFromSuggestion(
+        discovery.totalInputUrls,
+        suggestion,
+      )
+      const factoryData = factory.data as DiscoverFactoryData
+      const extraContext = factoryData.extraContext
+      const { family: outputFamily, format: outputFormat } = resolveOutput(
+        selection.itemType,
+        selection.cardinality,
+        selection.family,
+      )
+
+      const spiderPayload: SpiderNodeData = {
+        kind: "spider",
+        label: suggestion.label.slice(0, 48) ?? "Spider",
+        itemType: selection.itemType,
+        cardinality: selection.cardinality,
+        outputFamily,
+        outputFormat,
+        maxInputUrls: Math.min(
+          DEFAULT_MAX_INPUT_URLS,
+          Math.max(1, discovery.totalInputUrls),
+        ),
+        extraContext: extraContext?.trim() ? extraContext.trim() : undefined,
+        confidence: suggestion.confidence ?? discovery.topConfidence,
+        entity: suggestion.entity,
+        suggestion,
+        discovery,
+        runId: discovery.runId,
+        buildStatus: "building",
+        buildProgress: {
+          step: "start",
+          detail: "Spawning spider…",
+          history: [],
+        },
+        runState: "idle",
+        detached: false,
+        factoryId,
+      }
+
+      const factoryWidth =
+        Number(factory.style?.width) ||
+        NODE_DEFAULT_SIZE["discover-factory"].width
+      const spiderSize = NODE_DEFAULT_SIZE.spider
+      const previewSize = NODE_DEFAULT_SIZE.preview
+      const nestedHeight = factoryHeightWithNestedSpider(spiderSize.height)
+      const nestedWidth = Math.max(
+        factoryWidth,
+        spiderSize.width + FACTORY_SPIDER_INSET.x * 2,
+      )
+
+      // Nested spider sits in the factory's bottom slot (relative coords).
+      const spiderPosition = {
+        x: FACTORY_SPIDER_INSET.x,
+        y: nestedHeight - spiderSize.height - FACTORY_SPIDER_INSET.bottom,
+      }
+      const previewPosition = {
+        x: factory.position.x + nestedWidth + SPAWN_GAP_X,
+        y: factory.position.y + spiderPosition.y,
+      }
+
+      const outputHandle = spiderOutputHandleId(
+        outputFormat ?? defaultInterchangeFormat(outputFamily),
+      )
+
+      takeSnapshot()
+
+      const spiderNode: Node = {
+        id: spiderId,
+        type: "spider",
+        parentId: factoryId,
+        extent: "parent",
+        position: spiderPosition,
+        draggable: true,
+        selected: true,
+        data: spiderPayload,
+        style: {
+          width: spiderSize.width,
+          height: spiderSize.height,
+          zIndex: 10,
+        },
+      }
+
+      const previewNode: Node = {
+        id: previewId,
+        type: "preview",
+        position: previewPosition,
+        data: { kind: "preview", itemIndex: 0, mode: "auto" },
+        style: {
+          width: previewSize.width,
+          height: previewSize.height,
+        },
+      }
+
+      setNodes((current) => {
+        const withoutOld = current.filter((node) => {
+          if (node.id === factoryData.spiderNodeId) return false
+          if (node.id === factoryData.previewNodeId) return false
+          if (
+            node.type === "spider" &&
+            (node.data as SpiderNodeData).factoryId === factoryId
+          ) {
+            return false
+          }
+          return true
+        })
+
+        return [
+          ...withoutOld.map((node) => {
+            if (node.id !== factoryId) {
+              return node.selected ? { ...node, selected: false } : node
+            }
+            const data = node.data as DiscoverFactoryData
+            return {
+              ...node,
+              selected: false,
+              style: {
+                ...node.style,
+                width: nestedWidth,
+                height: nestedHeight,
+              },
+              data: {
+                ...data,
+                phase: "building" as const,
+                pendingDiscovery: null,
+                spiderNodeId: spiderId,
+                previewNodeId: previewId,
+                spiderNested: true,
+                embeddedSpider: null,
+                discovery,
+              },
+            }
+          }),
+          spiderNode,
+          previewNode,
+        ]
+      })
+
+      setEdges((current) => {
+        const removeIds = new Set(
+          [factoryData.spiderNodeId, factoryData.previewNodeId].filter(
+            (id): id is string => Boolean(id),
+          ),
+        )
+        let next = current.filter(
+          (edge) =>
+            !removeIds.has(edge.source) && !removeIds.has(edge.target),
+        )
+
+        if (urlSourceId) {
+          next = next.filter(
+            (edge) =>
+              !(edge.target === spiderId && edge.targetHandle === "in"),
+          )
+          next = addEdge(
+            {
+              id: `e-${urlSourceId}-${spiderId}`,
+              source: urlSourceId,
+              sourceHandle: "out",
+              target: spiderId,
+              targetHandle: "in",
+              animated: true,
+              style: edgeStyle,
+              markerEnd,
+              reconnectable: true,
+            },
+            next,
+          )
+        }
+
+        next = next.filter(
+          (edge) =>
+            !(edge.target === previewId && edge.targetHandle === "in"),
+        )
+        next = addEdge(
+          {
+            id: `e-${spiderId}-${previewId}`,
+            source: spiderId,
+            sourceHandle: outputHandle,
+            target: previewId,
+            targetHandle: "in",
+            animated: true,
+            style: edgeStyle,
+            markerEnd,
+            reconnectable: true,
+          },
+          next,
+        )
+
+        return next
+      })
+
+      setInspectSpiderId(spiderId)
+      return { spiderId, spider: spiderPayload, previewId }
+    },
+    [setEdges, setNodes, takeSnapshot],
+  )
+
   const confirmDiscoverOutput = useCallback(
     (factoryId: string) => {
       const factory = nodesRef.current.find((node) => node.id === factoryId)
@@ -742,16 +1023,28 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       )
       const urlSourceId = urlEdge?.source ?? null
 
+      // Spawn spider + preview on canvas once header types are known from discovery.
+      const spawned = spawnSpiderGraph(
+        factoryId,
+        discovery,
+        suggestion,
+        urlSourceId,
+      )
+      if (spawned) {
+        void buildSpider(factoryId, spawned.spiderId, spawned.spider)
+        return
+      }
+
+      // Fallback: legacy embed-then-extract path.
       const { spiderId, spider } = embedSpiderInFactory(
         factoryId,
         discovery,
         suggestion,
         urlSourceId,
       )
-
       void buildSpider(factoryId, spiderId, spider)
     },
-    [buildSpider, embedSpiderInFactory],
+    [buildSpider, embedSpiderInFactory, spawnSpiderGraph],
   )
 
   const materializeSpider = useCallback(
@@ -824,6 +1117,68 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           )
         })
       }
+
+      // Auto-spawn a preview and wire spider → preview when extracting legacy embeds.
+      if (!factoryData.previewNodeId) {
+        const previewId = makeCanvasNodeId("preview")
+        const spiderSize = NODE_DEFAULT_SIZE.spider
+        const previewSize = NODE_DEFAULT_SIZE.preview
+        const outputFamily = getSpiderOutputFamily(factoryData.embeddedSpider)
+        const outputFormat =
+          factoryData.embeddedSpider.outputFormat ??
+          defaultInterchangeFormat(outputFamily)
+        const previewPosition = {
+          x: flowPosition.x + spiderSize.width + SPAWN_GAP_X,
+          y: flowPosition.y,
+        }
+
+        setNodes((current) => {
+          const already = current.some((node) => node.id === previewId)
+          if (already) return current
+          return [
+            ...current.map((node) => {
+              if (node.id !== factoryId) return node
+              const data = node.data as DiscoverFactoryData
+              return {
+                ...node,
+                data: { ...data, previewNodeId: previewId },
+              }
+            }),
+            {
+              id: previewId,
+              type: "preview",
+              position: previewPosition,
+              data: { kind: "preview", itemIndex: 0, mode: "auto" },
+              style: {
+                width: previewSize.width,
+                height: previewSize.height,
+              },
+            },
+          ]
+        })
+
+        setEdges((current) =>
+          addEdge(
+            {
+              id: `e-${spiderId}-${previewId}`,
+              source: spiderId,
+              sourceHandle: spiderOutputHandleId(outputFormat),
+              target: previewId,
+              targetHandle: "in",
+              animated: true,
+              style: edgeStyle,
+              markerEnd,
+              reconnectable: true,
+            },
+            current.filter(
+              (edge) =>
+                !(edge.target === previewId && edge.targetHandle === "in"),
+            ),
+          ),
+        )
+      }
+
+      setInspectSpiderId(spiderId)
     },
     [screenToFlowPosition, setEdges, setNodes, takeSnapshot],
   )
@@ -861,6 +1216,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           activitySteps: initialSteps,
           error: undefined,
           spiderNodeId: null,
+          previewNodeId: null,
+          spiderNested: false,
           embeddedSpider: null,
           discovery: null,
           pendingDiscovery: null,
@@ -869,13 +1226,53 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         }
       })
 
-      // Remove any previously materialized spider from this factory
-      setNodes((current) =>
-        current.filter((node) => {
-          if (node.type !== "spider") return true
-          return (node.data as SpiderNodeData).factoryId !== factoryId
-        }),
-      )
+      // Remove any previously spawned spider + preview from this factory
+      const previousSpiderId = factoryData?.spiderNodeId
+      const previousPreviewId = factoryData?.previewNodeId
+      setNodes((current) => {
+        const next = current
+          .filter((node) => {
+            if (node.id === previousSpiderId || node.id === previousPreviewId) {
+              return false
+            }
+            if (node.type !== "spider") return true
+            return (node.data as SpiderNodeData).factoryId !== factoryId
+          })
+          .map((node) => {
+            if (node.id !== factoryId) return node
+            return {
+              ...node,
+              style: {
+                ...node.style,
+                width: NODE_DEFAULT_SIZE["discover-factory"].width,
+                height: NODE_DEFAULT_SIZE["discover-factory"].height,
+              },
+            }
+          })
+        // Avoid a fresh array when nothing was removed — a no-op identity
+        // change retriggers persistence and can cascade into update loops.
+        return next.length === current.length &&
+          next.every((node, index) => node === current[index])
+          ? current
+          : next
+      })
+      if (previousSpiderId || previousPreviewId) {
+        setEdges((current) => {
+          const next = current.filter(
+            (edge) =>
+              edge.source !== previousSpiderId &&
+              edge.target !== previousSpiderId &&
+              edge.source !== previousPreviewId &&
+              edge.target !== previousPreviewId,
+          )
+          return next.length === current.length ? current : next
+        })
+      }
+      if (previousSpiderId) {
+        setInspectSpiderId((current) =>
+          current === previousSpiderId ? null : current,
+        )
+      }
 
       const advanceActivity = (stepId: string, detail?: string) => {
         updateNodeData(factoryId, (data) => {
@@ -1011,34 +1408,53 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         }
       }
     },
-    [beginFactoryRequest, getUpstreamUrls, updateNodeData, setNodes],
+    [beginFactoryRequest, getUpstreamUrls, setEdges, setNodes, updateNodeData],
   )
 
   const detachSpider = useCallback(
     (spiderNode: Node, parentNode: Node) => {
-      const parentSize = getNodeSize(parentNode)
       const absolutePosition = {
         x: parentNode.position.x + spiderNode.position.x,
         y: parentNode.position.y + spiderNode.position.y,
       }
+      const spiderWidth =
+        Number(spiderNode.style?.width) || NODE_DEFAULT_SIZE.spider.width
 
       setNodes((current) =>
         current.map((node) => {
-          if (node.id !== spiderNode.id) return node
-          return {
-            ...node,
-            parentId: undefined,
-            extent: undefined,
-            position: absolutePosition,
-            data: {
-              ...(node.data as SpiderNodeData),
-              detached: true,
-            },
-            style: {
-              ...node.style,
-              width: parentSize.width > 0 ? 260 : node.style?.width,
-            },
+          if (node.id === spiderNode.id) {
+            return {
+              ...node,
+              parentId: undefined,
+              extent: undefined,
+              position: absolutePosition,
+              data: {
+                ...(node.data as SpiderNodeData),
+                detached: true,
+              },
+              style: {
+                ...node.style,
+                width: spiderWidth,
+                zIndex: 1000,
+              },
+            }
           }
+          if (node.id === parentNode.id) {
+            const data = node.data as DiscoverFactoryData
+            return {
+              ...node,
+              style: {
+                ...node.style,
+                width: NODE_DEFAULT_SIZE["discover-factory"].width,
+                height: NODE_DEFAULT_SIZE["discover-factory"].height,
+              },
+              data: {
+                ...data,
+                spiderNested: false,
+              },
+            }
+          }
+          return node
         }),
       )
     },
@@ -1171,6 +1587,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         x: rect.left + rect.width / 2,
         y: rect.top + rect.height / 2,
       })
+
       const node = makeFlowNode(request.kind, flowPos, {
         engineKind:
           request.kind === "common"
@@ -1506,93 +1923,87 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     [bumpWorkspacesRevision, setActiveWorkspaceId],
   )
 
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement
-      const tag = target.tagName
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target.isContentEditable
-      ) {
-        return
-      }
-
-      const isMod = event.metaKey || event.ctrlKey
-
-      if (isMod && (event.key === "z" || event.key === "Z")) {
-        event.preventDefault()
-        if (event.shiftKey) {
-          handleRedo()
-        } else {
-          handleUndo()
-        }
-        return
-      }
-
-      if (isMod && (event.key === "c" || event.key === "C")) {
-        // Let native copy win when the user has text selected.
-        if (window.getSelection()?.toString()) return
-        if (copySelection()) event.preventDefault()
-        return
-      }
-
-      if (isMod && (event.key === "v" || event.key === "V")) {
-        const payload = getCanvasClipboard()
-        if (!payload) return
-        event.preventDefault()
-        pasteClipboard(payload, { atPointer: true })
-        return
-      }
-
-      if (isMod && (event.key === "d" || event.key === "D")) {
-        event.preventDefault()
-        duplicateSelection()
-        return
-      }
-
-      if (isMod) return
-
-      if (event.key === "?") {
-        event.preventDefault()
-        setHelpOpen(true)
-        return
-      }
-
-      if (event.shiftKey && (event.key === "A" || event.key === "a")) {
-        event.preventDefault()
-        openAddMenuAtPointer()
-        return
-      }
-
-      if (event.key === "f" || event.key === "F") {
-        event.preventDefault()
-        fitView({ padding: 0.15, duration: 300 })
-        return
-      }
-
-      if (event.key === ".") {
-        event.preventDefault()
-        const selected = getNodes().filter((node) => node.selected)
-        if (selected.length) {
-          fitView({ nodes: selected, padding: 0.4, duration: 300 })
-        }
-      }
+  const onCanvasKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const target = event.target as HTMLElement
+    const tag = target.tagName
+    if (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      target.isContentEditable
+    ) {
+      return
     }
 
+    const isMod = event.metaKey || event.ctrlKey
+
+    if (isMod && (event.key === "z" || event.key === "Z")) {
+      event.preventDefault()
+      if (event.shiftKey) {
+        handleRedo()
+      } else {
+        handleUndo()
+      }
+      return
+    }
+
+    if (isMod && (event.key === "c" || event.key === "C")) {
+      // Let native copy win when the user has text selected.
+      if (window.getSelection()?.toString()) return
+      if (copySelection()) event.preventDefault()
+      return
+    }
+
+    if (isMod && (event.key === "v" || event.key === "V")) {
+      const payload = getCanvasClipboard()
+      if (!payload) return
+      event.preventDefault()
+      pasteClipboard(payload, { atPointer: true })
+      return
+    }
+
+    if (isMod && (event.key === "d" || event.key === "D")) {
+      event.preventDefault()
+      duplicateSelection()
+      return
+    }
+
+    if (isMod) return
+
+    if (event.key === "?") {
+      event.preventDefault()
+      setHelpOpen(true)
+      return
+    }
+
+    if (event.shiftKey && (event.key === "A" || event.key === "a")) {
+      event.preventDefault()
+      openAddMenuAtPointer()
+      return
+    }
+
+    if (event.key === "f" || event.key === "F") {
+      event.preventDefault()
+      fitView({ padding: 0.15, duration: 300 })
+      return
+    }
+
+    if (event.key === ".") {
+      event.preventDefault()
+      const selected = getNodes().filter((node) => node.selected)
+      if (selected.length) {
+        fitView({ nodes: selected, padding: 0.4, duration: 300 })
+      }
+    }
+  })
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      onCanvasKeyDown(event)
+    }
     window.addEventListener("keydown", handleKey)
     return () => window.removeEventListener("keydown", handleKey)
-  }, [
-    copySelection,
-    duplicateSelection,
-    fitView,
-    getNodes,
-    handleRedo,
-    handleUndo,
-    openAddMenuAtPointer,
-    pasteClipboard,
-  ])
+  }, [])
 
   const actions = useMemo<CompileFlowActions>(
     () => ({
@@ -1602,16 +2013,22 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       confirmDiscoverOutput,
       runSpider,
       materializeSpider,
+      openSpiderInspect,
+      closeSpiderInspect,
+      inspectSpiderId,
       getPreviewSourceId,
       getNodeData,
       getNodeType,
     }),
     [
+      closeSpiderInspect,
       confirmDiscoverOutput,
       getNodeData,
       getNodeType,
       getPreviewSourceId,
+      inspectSpiderId,
       materializeSpider,
+      openSpiderInspect,
       runDiscoverFactory,
       runSpider,
       stopDiscoverFactory,
@@ -1621,7 +2038,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
   return (
     <CompileFlowProvider value={actions}>
-      <div className="absolute inset-0 flex flex-col bg-muted/30">
+      <div className="absolute inset-0 flex bg-muted/30">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <CompileFlowToolbar
           nodeCount={nodes.length}
           saveState={saveState}
@@ -1707,6 +2125,19 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         </div>
 
         <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+        </div>
+
+        {inspectSpiderId ? (
+          <SpiderInspectPanel
+            spiderId={inspectSpiderId}
+            spider={
+              (nodes.find((node) => node.id === inspectSpiderId)?.data as
+                | SpiderNodeData
+                | undefined) ?? null
+            }
+            onClose={closeSpiderInspect}
+          />
+        ) : null}
       </div>
     </CompileFlowProvider>
   )

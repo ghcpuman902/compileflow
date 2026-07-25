@@ -42,6 +42,18 @@ export const useStudyPreview = (params: {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ text: rawText }),
         })
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as {
+            error?: string
+          } | null
+          if (cancelled) return
+          setState({
+            loading: false,
+            error: payload?.error ?? `Study failed (${response.status})`,
+            content: null,
+          })
+          return
+        }
         const payload = (await response.json()) as {
           ok?: boolean
           error?: string
@@ -50,10 +62,10 @@ export const useStudyPreview = (params: {
 
         if (cancelled) return
 
-        if (!response.ok || !payload.ok) {
+        if (!payload.ok) {
           setState({
             loading: false,
-            error: payload.error ?? `Study failed (${response.status})`,
+            error: payload.error ?? "Study failed",
             content: null,
           })
           return
