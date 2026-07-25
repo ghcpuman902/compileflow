@@ -75,6 +75,8 @@ type AddNodeMenuProps = {
   allowedKinds?: FlowNodeKind[]
   /** Wire-release candidates with exact handles / engine kinds. */
   candidates?: ConnectionCandidate[]
+  /** Desktop: focus search on open. Mobile: avoid summoning the software keyboard. */
+  autofocusSearch?: boolean
   onSelect: (selection: AddNodeSelection) => void
   onClose: () => void
 }
@@ -84,6 +86,7 @@ export const AddNodeMenu = ({
   y,
   allowedKinds,
   candidates,
+  autofocusSearch = true,
   onSelect,
   onClose,
 }: AddNodeMenuProps) => {
@@ -101,22 +104,26 @@ export const AddNodeMenu = ({
   }
 
   useEffect(() => {
-    const handler = (event: MouseEvent) => {
+    const handler = (event: PointerEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         onClose()
       }
     }
-    const timer = setTimeout(() => window.addEventListener("mousedown", handler), 0)
+    const timer = setTimeout(
+      () => window.addEventListener("pointerdown", handler),
+      0,
+    )
     return () => {
       clearTimeout(timer)
-      window.removeEventListener("mousedown", handler)
+      window.removeEventListener("pointerdown", handler)
     }
   }, [onClose])
 
   useEffect(() => {
+    if (!autofocusSearch) return
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [autofocusSearch])
 
   const isConnectMode = Boolean(candidates)
 
@@ -327,7 +334,7 @@ export const AddNodeMenu = ({
           {isConnectMode ? "Add & Connect" : "Add Node"}
         </span>
         <span className="font-mono text-[9px] text-muted-foreground/70">
-          {isConnectMode ? "release wire" : "Shift+A"}
+          {isConnectMode ? "release wire" : "click canvas"}
         </span>
       </div>
 
@@ -368,8 +375,9 @@ export const AddNodeMenu = ({
               <button
                 key={row.id}
                 type="button"
-                onMouseEnter={() => setActiveIndex(index)}
-                onMouseDown={(event) => {
+                onPointerEnter={() => setActiveIndex(index)}
+                onPointerDown={(event) => {
+                  event.preventDefault()
                   event.stopPropagation()
                   onSelect(row.selection)
                 }}

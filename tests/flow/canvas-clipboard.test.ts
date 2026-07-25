@@ -67,7 +67,7 @@ describe("sanitizeNodeDataForCopy", () => {
       cardinality: "many",
       confidence: 0.9,
       entity: "record",
-      maxInputUrls: 25,
+      runConcurrency: 4,
       suggestion: null,
       discovery: null,
       runId: "run-1",

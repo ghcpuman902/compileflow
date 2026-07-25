@@ -216,8 +216,8 @@ to the Gemini `generateCode` path so the demo never hard-fails.
 ### Run phase (deterministic)
 
 The **spider node** has its own play button. It runs the frozen extractor across **all** pasted
-URLs (capped by the spider's **max input** setting) with **zero** model calls. Every spider
-exposes a `maxInputUrls` cap so a 500-URL paste can be limited to, say, 25 for a demo.
+URLs with **zero** model calls. Throughput is controlled by a **concurrency** setting (parallel
+page workers), not by dropping URLs.
 
 SDK guardrails applied on the server path: dispose the agent in `finally`
 (`agent[Symbol.asyncDispose]()`), distinguish thrown `CursorAgentError` (run never started:

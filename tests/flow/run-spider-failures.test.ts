@@ -45,7 +45,6 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
       runSpiderAcrossUrls({
         runId: "r1",
         urls: ["https://a.com"],
-        maxInputUrls: 10,
       }),
     ).rejects.toThrow(/build it first/)
   })
@@ -60,7 +59,7 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
     const result = await runSpiderAcrossUrls({
       runId: "r1",
       urls: ["https://good.com", "https://bad.com", "https://also-good.com"],
-      maxInputUrls: 10,
+      concurrency: 2,
     })
 
     expect(result.urlsRequested).toBe(3)
@@ -76,9 +75,7 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
 
   it("collects extractor failures separately", async () => {
     mockInspectUrl.mockImplementation(async (url: string) => pageFor(url))
-    mockRunExtractor.mockImplementation(async (source, input) => {
-      const html = (input as { html?: string }).html
-      void html
+    mockRunExtractor.mockImplementation(async () => {
       return mockRunExtractor.mock.calls.length === 1
         ? ({ error: "ReferenceError: x is not defined" } as never)
         : ({ output: [{ id: 2 }] } as never)
@@ -87,7 +84,7 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
     const result = await runSpiderAcrossUrls({
       runId: "r1",
       urls: ["https://first.com", "https://second.com"],
-      maxInputUrls: 10,
+      concurrency: 1,
     })
 
     expect(result.urlsRun).toBe(1)
@@ -102,7 +99,6 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
     const result = await runSpiderAcrossUrls({
       runId: "r1",
       urls: ["https://a.com"],
-      maxInputUrls: 10,
     })
 
     expect(result.failures).toHaveLength(1)
@@ -111,18 +107,19 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
     )
   })
 
-  it("caps the URL list at maxInputUrls", async () => {
+  it("runs every URL (no silent drop) with concurrency", async () => {
     mockInspectUrl.mockImplementation(async (url: string) => pageFor(url))
-    mockRunExtractor.mockResolvedValue({ output: [] } as never)
+    mockRunExtractor.mockResolvedValue({ output: [{ ok: true }] } as never)
 
     const result = await runSpiderAcrossUrls({
       runId: "r1",
       urls: ["https://1.com", "https://2.com", "https://3.com"],
-      maxInputUrls: 2,
+      concurrency: 2,
     })
 
-    expect(result.urlsRequested).toBe(2)
-    expect(result.urlsRun).toBe(2)
+    expect(result.urlsRequested).toBe(3)
+    expect(result.urlsRun).toBe(3)
     expect(result.failures).toHaveLength(0)
+    expect(mockInspectUrl).toHaveBeenCalledTimes(3)
   })
 })

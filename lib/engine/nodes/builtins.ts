@@ -433,7 +433,8 @@ export const registerBuiltinNodes = (): void => {
   registerNode({
     kind: "html-to-markdown",
     label: "HTML → Markdown",
-    description: "Convert HTML fragment to Markdown (ProseMirror)",
+    description:
+      "Convert HTML fragment to Markdown (clipboardToMarkdown pipeline)",
     category: "web",
     color: "#22c55e",
     deterministic: true,

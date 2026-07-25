@@ -74,11 +74,11 @@ export const SpiderNode = memo(function SpiderNode({
     }))
   }
 
-  const handleMaxInputChange = (value: string) => {
+  const handleConcurrencyChange = (value: string) => {
     const parsed = Number(value)
     if (Number.isNaN(parsed)) return
-    const clamped = Math.min(500, Math.max(1, Math.round(parsed)))
-    updateNodeData(id, (current) => ({ ...current, maxInputUrls: clamped }))
+    const clamped = Math.min(16, Math.max(1, Math.round(parsed)))
+    updateNodeData(id, (current) => ({ ...current, runConcurrency: clamped }))
   }
 
   const outputSockets = interchangeFormats.map((format) => ({
@@ -145,7 +145,7 @@ export const SpiderNode = memo(function SpiderNode({
               type="button"
               onClick={() => runSpider(id)}
               className={flowHeaderEmeraldControl}
-              title={`Run on all URLs (max ${data.maxInputUrls})`}
+              title="Run on all connected URLs"
               aria-label="Run spider on all URLs"
             >
               <Play className="size-3" />
@@ -190,18 +190,19 @@ export const SpiderNode = memo(function SpiderNode({
         </div>
 
         <label className={cn("flex items-center justify-between gap-2", flowNodeLabel)}>
-          <span>Max input URLs</span>
+          <span>Concurrency</span>
           <input
             type="number"
             min={1}
-            max={500}
+            max={16}
             step={1}
-            value={data.maxInputUrls}
+            value={data.runConcurrency ?? 4}
             disabled={isRunning}
-            onChange={(event) => handleMaxInputChange(event.target.value)}
+            onChange={(event) => handleConcurrencyChange(event.target.value)}
             onPointerDown={(event) => event.stopPropagation()}
             className={cn(flowNodeInputSm, "w-14 text-right focus-visible:border-emerald-500/60")}
-            aria-label="Max input URLs"
+            aria-label="Run concurrency"
+            title="Parallel page workers (all URLs still run)"
           />
         </label>
 

@@ -98,8 +98,8 @@ export type SpiderPayload = {
   outputFamily?: "document" | "collection"
   /** Active interchange format (jsonl/csv/ts or md/json); re-serializes instantly. */
   outputFormat?: OutputFormat
-  /** Cap on how many URLs the deterministic run will process. */
-  maxInputUrls: number
+  /** Concurrent page inspect+extract workers during deterministic run. */
+  runConcurrency: number
   /** Optional free-text hint forwarded to the build agent. */
   extraContext?: string
   confidence: number

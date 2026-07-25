@@ -1,6 +1,6 @@
 /**
  * Client-safe engine bootstrap — conversions + node metadata only.
- * Does not import jsdom / ProseMirror HTML transforms.
+ * Does not import jsdom / clipboardToMarkdown HTML transforms.
  */
 import { registerBuiltinConversions } from "@/lib/engine/conversions/builtins"
 import { registerClientNodes } from "@/lib/engine/nodes/client-catalog"

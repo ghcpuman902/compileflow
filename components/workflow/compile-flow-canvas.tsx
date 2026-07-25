@@ -118,8 +118,11 @@ import {
   spiderOutputHandleId,
 } from "@/lib/workflow/spider-output"
 import { SpiderInspectPanel } from "@/components/workflow/spider-inspect-panel"
+import { useIsMobile } from "@/hooks/use-mobile"
 
-const DEFAULT_MAX_INPUT_URLS = 25
+const DEFAULT_RUN_CONCURRENCY = 4
+const PANE_CLICK_DISTANCE_DESKTOP = 6
+const PANE_CLICK_DISTANCE_MOBILE = 10
 const SPAWN_GAP_X = 72
 
 const edgeStyle = { stroke: "var(--flow-edge-stroke)", strokeWidth: 1.5 }
@@ -215,6 +218,7 @@ const getNodeSize = (node: Node) => ({
 const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const { resolvedTheme } = useTheme()
   const isDarkCanvas = resolvedTheme === "dark"
+  const isMobile = useIsMobile()
   const {
     setNodeCount,
     registerAddNodeHandler,
@@ -257,6 +261,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const edgeReconnectSuccessful = useRef(true)
   const isPointerOverCanvas = useRef(false)
   const pointerScreenRef = useRef<{ x: number; y: number } | null>(null)
+  /** Suppresses free-add pane click when a wire drag ends on the background. */
+  const suppressPaneClickRef = useRef(false)
 
   const nodesRef = useRef(nodes)
   const edgesRef = useRef(edges)
@@ -682,7 +688,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             format,
             entity: spider.entity,
             urls,
-            maxInputUrls: spider.maxInputUrls,
+            concurrency: spider.runConcurrency ?? DEFAULT_RUN_CONCURRENCY,
           }),
         })
         if (!response.ok) {
@@ -745,10 +751,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         cardinality: selection.cardinality,
         outputFamily,
         outputFormat,
-        maxInputUrls: Math.min(
-          DEFAULT_MAX_INPUT_URLS,
-          Math.max(1, discovery.totalInputUrls),
-        ),
+        runConcurrency: DEFAULT_RUN_CONCURRENCY,
         extraContext: extraContext?.trim() ? extraContext.trim() : undefined,
         confidence: suggestion.confidence ?? discovery.topConfidence,
         entity: suggestion.entity,
@@ -826,10 +829,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         cardinality: selection.cardinality,
         outputFamily,
         outputFormat,
-        maxInputUrls: Math.min(
-          DEFAULT_MAX_INPUT_URLS,
-          Math.max(1, discovery.totalInputUrls),
-        ),
+        runConcurrency: DEFAULT_RUN_CONCURRENCY,
         extraContext: extraContext?.trim() ? extraContext.trim() : undefined,
         confidence: suggestion.confidence ?? discovery.topConfidence,
         entity: suggestion.entity,
@@ -1608,27 +1608,28 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     return () => registerAddNodeHandler(null)
   }, [addNodeAtCanvasCenter, registerAddNodeHandler])
 
-  const handleCanvasMouseEnter = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
+  const trackCanvasPointer = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
       isPointerOverCanvas.current = true
       pointerScreenRef.current = { x: event.clientX, y: event.clientY }
     },
     [],
   )
 
-  const handleCanvasMouseMove = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      isPointerOverCanvas.current = true
-      pointerScreenRef.current = { x: event.clientX, y: event.clientY }
-    },
-    [],
-  )
-
-  const handleCanvasMouseLeave = useCallback(() => {
+  const handleCanvasPointerLeave = useCallback(() => {
     isPointerOverCanvas.current = false
   }, [])
 
-  const handlePaneClick = useCallback(() => setAddMenu(null), [])
+  const handlePaneClick = useCallback(
+    (event: React.MouseEvent) => {
+      if (suppressPaneClickRef.current) return
+
+      isPointerOverCanvas.current = true
+      pointerScreenRef.current = { x: event.clientX, y: event.clientY }
+      openAddMenuAtScreen({ x: event.clientX, y: event.clientY })
+    },
+    [openAddMenuAtScreen],
+  )
 
   const handlePaneContextMenu = useCallback(
     (event: MouseEvent | React.MouseEvent) => {
@@ -1680,14 +1681,31 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
   const handleConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent, connectionState: FinalConnectionState) => {
-      if (connectionState.isValid === true) return
-      if (!connectionState.fromNode || !connectionState.fromHandle) return
+      suppressPaneClickRef.current = true
+
+      const finishConnectGesture = () => {
+        window.setTimeout(() => {
+          suppressPaneClickRef.current = false
+        }, 0)
+      }
+
+      if (connectionState.isValid === true) {
+        finishConnectGesture()
+        return
+      }
+      if (!connectionState.fromNode || !connectionState.fromHandle) {
+        finishConnectGesture()
+        return
+      }
 
       const clientX =
-        "clientX" in event ? event.clientX : event.touches[0]?.clientX
+        "clientX" in event ? event.clientX : event.changedTouches[0]?.clientX
       const clientY =
-        "clientY" in event ? event.clientY : event.touches[0]?.clientY
-      if (clientX == null || clientY == null) return
+        "clientY" in event ? event.clientY : event.changedTouches[0]?.clientY
+      if (clientX == null || clientY == null) {
+        finishConnectGesture()
+        return
+      }
 
       const nodeId = connectionState.fromNode.id
       const handleId = connectionState.fromHandle.id ?? null
@@ -1726,7 +1744,10 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         }
       }
 
-      if (candidates.length === 0 || !pendingConnection) return
+      if (candidates.length === 0 || !pendingConnection) {
+        finishConnectGesture()
+        return
+      }
 
       const menuState = {
         x: clientX,
@@ -1736,8 +1757,11 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         candidates,
       }
 
-      // Defer so onPaneClick from the same mouseup does not immediately dismiss the menu.
-      window.setTimeout(() => setAddMenu(menuState), 0)
+      // Defer so onPaneClick from the same release does not open the free-add menu.
+      window.setTimeout(() => {
+        setAddMenu(menuState)
+        suppressPaneClickRef.current = false
+      }, 0)
     },
     [screenToFlowPosition],
   )
@@ -2052,9 +2076,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         <div
           ref={canvasAreaRef}
           className="relative min-h-0 flex-1 overflow-hidden"
-          onMouseEnter={handleCanvasMouseEnter}
-          onMouseMove={handleCanvasMouseMove}
-          onMouseLeave={handleCanvasMouseLeave}
+          onPointerEnter={trackCanvasPointer}
+          onPointerMove={trackCanvasPointer}
+          onPointerLeave={handleCanvasPointerLeave}
         >
           {!persistenceEnabled ? (
             <div className="absolute inset-0 flex items-center justify-center font-mono text-xs text-muted-foreground">
@@ -2086,7 +2110,10 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             maxZoom={2}
             colorMode={isDarkCanvas ? "dark" : "light"}
             deleteKeyCode={["Backspace", "Delete", "x", "X"]}
-            panOnDrag={[1, 2]}
+            panOnDrag={[0, 1]}
+            paneClickDistance={
+              isMobile ? PANE_CLICK_DISTANCE_MOBILE : PANE_CLICK_DISTANCE_DESKTOP
+            }
             proOptions={{ hideAttribution: true }}
           >
             <Background
@@ -2104,8 +2131,11 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
             <Panel position="bottom-left">
               <div className="rounded border border-border bg-background/85 px-2 py-1 backdrop-blur-sm">
               <span className="font-mono text-[9px] text-muted-foreground">
-                Shift+A&nbsp;add&nbsp;·&nbsp;X&nbsp;delete&nbsp;·&nbsp;⌘Z&nbsp;undo&nbsp;·&nbsp;⌘C/V&nbsp;copy/paste
-                ·&nbsp;F&nbsp;fit&nbsp;·&nbsp;?&nbsp;all&nbsp;shortcuts
+                {isMobile
+                  ? "Tap empty canvas to add"
+                  : "Click empty canvas to add"}
+                &nbsp;·&nbsp;Shift+A&nbsp;·&nbsp;X/⌫&nbsp;delete&nbsp;·&nbsp;⌘Z&nbsp;undo
+                ·&nbsp;F&nbsp;fit&nbsp;·&nbsp;?&nbsp;shortcuts
               </span>
               </div>
             </Panel>
@@ -2118,6 +2148,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
               y={addMenu.y}
               allowedKinds={addMenu.allowedKinds}
               candidates={addMenu.candidates}
+              autofocusSearch={!isMobile}
               onSelect={handleAddNode}
               onClose={() => setAddMenu(null)}
             />

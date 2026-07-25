@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { buildDocument } from "@/lib/build/document";
-import { runSpiderAcrossUrls } from "@/lib/build/run-spider";
+import {
+  DEFAULT_RUN_CONCURRENCY,
+  runSpiderAcrossUrls,
+} from "@/lib/build/run-spider";
 import { quickRead } from "@/lib/discovery/agent-browser";
 import { inspectUrl } from "@/lib/discovery/inspect";
 import { enableClickHouseTrace } from "@/lib/trace/clickhouse-sink";
@@ -20,10 +23,14 @@ export async function POST(request: Request) {
     const urls: string[] = Array.isArray(body.urls)
       ? body.urls.filter((u: unknown) => typeof u === "string" && u.trim())
       : [];
-    const maxInputUrls =
-      typeof body.maxInputUrls === "number" && body.maxInputUrls > 0
-        ? Math.floor(body.maxInputUrls)
-        : 25;
+    const concurrency =
+      typeof body.concurrency === "number" && body.concurrency > 0
+        ? Math.floor(body.concurrency)
+        : typeof body.maxInputUrls === "number" && body.maxInputUrls > 0
+          ? // Legacy clients sent maxInputUrls as a cap — ignore as a cap and
+            // treat a reasonable value as concurrency hint at most.
+            Math.min(DEFAULT_RUN_CONCURRENCY, Math.floor(body.maxInputUrls))
+          : DEFAULT_RUN_CONCURRENCY;
 
     if (!runId) {
       return NextResponse.json({ error: "runId is required" }, { status: 400 });
@@ -35,13 +42,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const capped = urls.slice(0, maxInputUrls);
-
     if (family === "document") {
       const format: DocFormat = body.format === "json" ? "json" : "md";
       const inspections: PageInspection[] = [];
       const failures: { url: string; error: string }[] = [];
-      for (const url of capped) {
+      for (const url of urls) {
         try {
           await Promise.allSettled([quickRead(url)]);
           inspections.push(await inspectUrl(url, runId));
@@ -61,14 +66,18 @@ export async function POST(request: Request) {
           preview: artifact.preview,
           recordCount: artifact.records?.length ?? 0,
           urlsRun: inspections.length,
-          urlsRequested: capped.length,
+          urlsRequested: urls.length,
           failures,
         },
         traceSummary,
       });
     }
 
-    const result = await runSpiderAcrossUrls({ runId, urls: capped, maxInputUrls });
+    const result = await runSpiderAcrossUrls({
+      runId,
+      urls,
+      concurrency,
+    });
     const traceSummary = await summarizeTrace(runId);
 
     return NextResponse.json({

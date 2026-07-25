@@ -3,8 +3,8 @@
  *
  * The discover node's play button builds + freezes a `CompiledTool` against the
  * golden pages. The spider node's own play button then runs that frozen tool
- * across ALL supplied URLs (capped by `maxInputUrls`) with ZERO model calls —
- * the workflow-compiler thesis: agentic at build time, deterministic at run.
+ * across ALL supplied URLs with ZERO model calls — the workflow-compiler
+ * thesis: agentic at build time, deterministic at run.
  *
  * URL inspection is LLM-free (heuristic browser reads), so this stays within
  * the "no model calls during run" guarantee. See docs/pipeline.md.
@@ -22,21 +22,24 @@ import type {
 
 const TIMEOUT_MS = 4000
 const PREVIEW_LINES = 15
+export const DEFAULT_RUN_CONCURRENCY = 4
 
 async function getPageInput(
   page: PageInspection,
-): Promise<{ html?: string; markdown?: string }> {
+): Promise<{ html?: string; markdown?: string; url?: string }> {
   const raw = await cacheGet<RawPage>("raw", page.url)
   return {
     html: raw?.body ?? page.snapshot,
     markdown: page.markdown ?? page.outline,
+    url: page.url,
   }
 }
 
 export type RunSpiderParams = {
   runId: string
   urls: string[]
-  maxInputUrls: number
+  /** Parallel inspect+extract workers (not a URL cap). */
+  concurrency?: number
 }
 
 export type SpiderRunFailure = {
@@ -48,7 +51,7 @@ export type RunSpiderResult = {
   records: unknown[]
   preview: string
   urlsRun: number
-  /** URLs attempted after the maxInputUrls cap. */
+  /** All URLs attempted (no silent drop). */
   urlsRequested: number
   /** Per-URL failures (inspection or extractor errors), no longer silent. */
   failures: SpiderRunFailure[]
@@ -59,22 +62,46 @@ const shortError = (error: unknown): string => {
   return message.slice(0, 200)
 }
 
+async function mapPool<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const limit = Math.max(1, Math.min(concurrency, items.length || 1))
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      while (true) {
+        const index = next++
+        if (index >= items.length) return
+        results[index] = await worker(items[index]!, index)
+      }
+    }),
+  )
+  return results
+}
+
+type UrlOutcome =
+  | { ok: true; url: string; records: unknown[] }
+  | { ok: false; url: string; error: string }
+
 /** Inspect each URL (LLM-free) and run the frozen extractor in the vm sandbox. */
 export async function runSpiderAcrossUrls(
   params: RunSpiderParams,
 ): Promise<RunSpiderResult> {
-  const urls = params.urls.slice(0, Math.max(1, params.maxInputUrls))
+  const urls = params.urls
+  const concurrency = Math.max(
+    1,
+    Math.min(16, params.concurrency ?? DEFAULT_RUN_CONCURRENCY),
+  )
 
   const tool = await cacheGet<CompiledTool>("tools", `tool_${params.runId}`)
   if (!tool) {
     throw new Error("No frozen extractor for this spider — build it first")
   }
 
-  const records: unknown[] = []
-  const failures: SpiderRunFailure[] = []
-  let urlsRun = 0
-
-  for (const url of urls) {
+  const outcomes = await mapPool(urls, concurrency, async (url) => {
     let page: PageInspection
     try {
       await Promise.allSettled([quickRead(url)])
@@ -87,11 +114,18 @@ export async function runSpiderAcrossUrls(
         kind: "inspect-error",
         payload: { url, error: String(error) },
       })
-      failures.push({ url, error: `Inspection failed: ${shortError(error)}` })
-      continue
+      return {
+        ok: false,
+        url,
+        error: `Inspection failed: ${shortError(error)}`,
+      } satisfies UrlOutcome
     }
 
-    const result = await runExtractor(tool.source, await getPageInput(page), TIMEOUT_MS)
+    const result = await runExtractor(
+      tool.source,
+      await getPageInput(page),
+      TIMEOUT_MS,
+    )
     await traceEvent({
       runId: params.runId,
       stage: "stage2",
@@ -105,11 +139,29 @@ export async function runSpiderAcrossUrls(
       },
     })
     if (result.error) {
-      failures.push({ url, error: `Extractor failed: ${shortError(result.error)}` })
-      continue
+      return {
+        ok: false,
+        url,
+        error: `Extractor failed: ${shortError(result.error)}`,
+      } satisfies UrlOutcome
     }
-    urlsRun++
-    if (Array.isArray(result.output)) records.push(...result.output)
+    return {
+      ok: true,
+      url,
+      records: Array.isArray(result.output) ? result.output : [],
+    } satisfies UrlOutcome
+  })
+
+  const records: unknown[] = []
+  const failures: SpiderRunFailure[] = []
+  let urlsRun = 0
+  for (const outcome of outcomes) {
+    if (outcome.ok) {
+      urlsRun++
+      records.push(...outcome.records)
+    } else {
+      failures.push({ url: outcome.url, error: outcome.error })
+    }
   }
 
   const preview = records

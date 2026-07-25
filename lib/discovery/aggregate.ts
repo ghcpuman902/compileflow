@@ -163,6 +163,78 @@ function buildDocumentSuggestion(pages: PageInspection[]): Suggestion | null {
   }
 }
 
+/** Infer likely detail-page fields from markdown/a11y/outline across probed pages. */
+function inferPerUrlDetailFields(pages: PageInspection[]): SuggestionField[] {
+  const corpus = pages
+    .map((page) =>
+      [page.documentSignals.title, page.markdown, page.outline, page.snapshot]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n")
+
+  const probes: Array<{ name: string; type: string; pattern: RegExp }> = [
+    { name: "title", type: "string", pattern: /^#\s+\S+|document title|og:title/im },
+    { name: "category", type: "string", pattern: /\bcategor(y|ies)\b/i },
+    { name: "address", type: "string", pattern: /\baddress\b|\bstreet\b|\bpostcode\b|\bEC\d|\bSW\d|\bNW\d|\bSE\d/i },
+    { name: "what3words", type: "string", pattern: /what\s*3\s*words|\/\/\/[a-z]+\.[a-z]+\.[a-z]+/i },
+    { name: "description", type: "string", pattern: /\bdescription\b|\babout\b|\boverview\b/i },
+    { name: "images", type: "string[]", pattern: /!\[[^\]]*]\([^)]+\)|\.(?:jpe?g|png|webp|gif)\b/i },
+    { name: "architect", type: "string", pattern: /\barchitect\b/i },
+    { name: "format", type: "string", pattern: /\bguided tour\b|\bdrop[\s-]?in\b|\bwalking tour\b/i },
+  ]
+
+  const fields: SuggestionField[] = []
+  for (const probe of probes) {
+    if (!probe.pattern.test(corpus)) continue
+    // Title is almost always present on detail pages via documentSignals.
+    const hits = pages.filter((page) => {
+      if (probe.name === "title" && page.documentSignals.title) return true
+      const text = [page.markdown, page.outline, page.snapshot]
+        .filter(Boolean)
+        .join("\n")
+      return probe.pattern.test(text)
+    }).length
+    fields.push({
+      name: probe.name,
+      type: probe.type,
+      coverage: Number((hits / Math.max(pages.length, 1)).toFixed(3)),
+    })
+  }
+
+  if (!fields.some((f) => f.name === "title")) {
+    fields.unshift({ name: "title", type: "string", coverage: 1 })
+  }
+
+  return fields.sort((a, b) => b.coverage - a.coverage)
+}
+
+function buildPerUrlCollectionSuggestion(
+  pages: PageInspection[],
+  totalInputUrls: number,
+): Suggestion {
+  const fields = inferPerUrlDetailFields(pages)
+  const fieldHint = fields
+    .filter((f) => f.coverage >= 0.4)
+    .slice(0, 5)
+    .map((f) => f.name)
+    .join(", ")
+  const entity =
+    pages.find((p) => p.structuredDataTypes[0])?.structuredDataTypes[0]?.toLowerCase() ||
+    "listing"
+
+  return {
+    family: "collection",
+    label: fieldHint
+      ? `${totalInputUrls} detail pages → one ${entity} each · Fields: ${fieldHint}`
+      : `${totalInputUrls} detail pages → one record per URL`,
+    confidence: 0.62,
+    estimatedRecords: totalInputUrls,
+    fields,
+    entity,
+  }
+}
+
 export function aggregate(
   pages: PageInspection[],
   options?: AggregateOptions,
@@ -187,13 +259,9 @@ export function aggregate(
       }
     }
     if (!collection && pages.length > 0) {
-      suggestions.push({
-        family: "collection",
-        label: `${totalInputUrls} URLs pasted — treat as a collection (array output)`,
-        confidence: 0.45,
-        estimatedRecords: totalInputUrls,
-        entity: "record",
-      })
+      // Detail-page lists (e.g. Open House listing URLs) — one record per URL
+      // with body fields, NOT title+link scraped from the URL list itself.
+      suggestions.push(buildPerUrlCollectionSuggestion(pages, totalInputUrls))
     }
   }
 

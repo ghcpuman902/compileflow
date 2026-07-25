@@ -19,6 +19,7 @@ import { createCodeGen, runExtractor } from "@/lib/runtime"
 import { cacheGet, cacheSet } from "@/lib/cache/fs-cache"
 import { traceEvent } from "@/lib/trace/trace"
 import { serializeCollection } from "@/lib/workflow/serialize-records"
+import { NODE_RUN_CONTRACT } from "@/lib/factory/node-contract"
 import type {
   BuildArtifact,
   CollectionFormat,
@@ -47,7 +48,9 @@ type InferredSchema = {
   fields: SchemaField[]
 }
 
-type ExtractorInput = { html?: string; markdown?: string }
+type ExtractorInput = { html?: string; markdown?: string; url?: string }
+
+type CollectionMode = "listing" | "per-url"
 
 type TestCase = {
   name: string
@@ -76,6 +79,27 @@ export type BuildCollectionParams = {
   onEvent?: PipelineEventHandler
   /** Cooperative cancellation — checked between build stages. */
   signal?: AbortSignal
+}
+
+/** Listing pages have in-page card grids; per-url means each URL is one detail record. */
+function resolveCollectionMode(
+  suggestion: Suggestion,
+  pages: PageInspection[],
+): CollectionMode {
+  const detailHeavy =
+    pages.filter((p) => p.pageRole === "detail").length >=
+    Math.ceil(pages.length / 2)
+  const hasListingGroups = pages.some((p) =>
+    p.repeatedGroups.some((g) => g.count >= 3 && g.sampleFields.length >= 2),
+  )
+  if (detailHeavy && !hasListingGroups) return "per-url"
+  if (
+    !hasListingGroups &&
+    (suggestion.estimatedRecords ?? 0) >= Math.max(pages.length, 2)
+  ) {
+    return "per-url"
+  }
+  return hasListingGroups ? "listing" : "per-url"
 }
 
 // ---------------------------------------------------------------------------
@@ -126,7 +150,7 @@ async function getPageInput(
   }
   const html = raw?.body ?? page.snapshot
   const markdown = page.markdown ?? page.outline
-  return { html, markdown }
+  return { html, markdown, url: page.url }
 }
 
 function truncate(text: string | undefined, limit = PROMPT_CONTENT_LIMIT): string {
@@ -134,14 +158,25 @@ function truncate(text: string | undefined, limit = PROMPT_CONTENT_LIMIT): strin
   return text.length > limit ? text.slice(0, limit) + "\n...[truncated]" : text
 }
 
-/** Prefer cleaner markdown/outline over raw HTML when building agent prompts. */
-function pickPromptContent(input: ExtractorInput): {
+/**
+ * Prefer cleaner markdown for listing grids; for per-URL detail pages prefer
+ * the agent-browser a11y/HTML snapshot (richer labeled structure).
+ */
+function pickPromptContent(
+  input: ExtractorInput,
+  mode: CollectionMode = "listing",
+): {
   text: string
   source: "Markdown" | "HTML"
 } {
   const md = input.markdown?.trim()
-  if (md) return { text: md, source: "Markdown" }
   const html = input.html?.trim()
+  if (mode === "per-url") {
+    if (html) return { text: html, source: "HTML" }
+    if (md) return { text: md, source: "Markdown" }
+    return { text: "", source: "HTML" }
+  }
+  if (md) return { text: md, source: "Markdown" }
   if (html) return { text: html, source: "HTML" }
   return { text: "", source: "Markdown" }
 }
@@ -184,14 +219,30 @@ function summarizeRepeatedGroups(page: PageInspection): string {
     .join("\n")
 }
 
-const NOISE_EXTRACTION_RULES = `
-Content targeting (critical):
-- Extract ONLY records from the dominant repeated group listed below — the main listing or detail content.
+const NOISE_EXTRACTION_RULES_LISTING = `
+Content targeting (critical — listing / card-grid pages):
+- Extract ONLY records from the dominant repeated group listed below — the main listing content.
 - IGNORE navigation, footers, cookie banners, advertisements, "related/suggested/similar" sections, sidebar widgets, and social-share blocks.
 - Do NOT treat ad headlines, promo cards, or link-list items as data records even if they repeat structurally.
 - If both html and markdown are present on input, prefer parsing markdown (it is usually cleaner); fall back to html only when markdown is absent.
 - Match record boundaries to the discovered repeated group count — avoid inflating results with peripheral items.
 `
+
+const NOISE_EXTRACTION_RULES_PER_URL = `
+Content targeting (critical — one detail page per URL):
+- Each run(input) call receives ONE page. Return typically 0–1 records describing THAT page's body content.
+- Extract rich fields from the page content (title, category, address, what3words, description, images, etc.).
+- FORBIDDEN: emitting records whose only meaningful fields are title + url/link derived from the input URL list.
+- The page URL may be copied into an optional "url" field, but it must NEVER be the primary extracted data.
+- Prefer the agent-browser a11y/HTML snapshot (input.html) when present — it preserves labels like address, category, what3words.
+- IGNORE navigation, footers, cookie banners, ads, and related/suggested cards on the same page.
+`
+
+function noiseRulesFor(mode: CollectionMode): string {
+  return mode === "per-url"
+    ? NOISE_EXTRACTION_RULES_PER_URL
+    : NOISE_EXTRACTION_RULES_LISTING
+}
 
 // ---------------------------------------------------------------------------
 // b. Schema inference (model-call / build)
@@ -201,7 +252,9 @@ async function inferSchema(
   runId: string,
   suggestion: Suggestion,
   samplePage: PageInspection,
-  sampleInput: ExtractorInput
+  sampleInput: ExtractorInput,
+  mode: CollectionMode,
+  extraContext?: string,
 ): Promise<InferredSchema> {
   const sampleValues = samplePage.repeatedGroups
     .flatMap((g) => g.sampleFields)
@@ -213,25 +266,42 @@ async function inferSchema(
     .map((f) => `${f.name}: ${f.type} (coverage ${Math.round(f.coverage * 100)}%)`)
     .join("\n")
 
-  const content = truncate(
-    sampleInput.markdown || sampleInput.html,
-    3500,
-  )
+  const { text: content, source } = pickPromptContent(sampleInput, mode)
+  const truncated = truncate(content, 3500)
+  const contextLine = extraContext?.trim()
+    ? `\nUser context (prioritise these fields/goals):\n${extraContext.trim()}\n`
+    : ""
+
+  const modeBlock =
+    mode === "per-url"
+      ? `
+Collection mode: ONE RECORD PER URL (detail pages).
+- Each pasted URL is a separate detail page; the schema must describe fields ON the page body.
+- Prefer fields like title, category, address, what3words, description, images (string[]), architect, format — NOT a shallow title+link pair.
+- Do NOT design a schema whose only distinctive fields are title and url/link.
+- The input URL is known separately; url/link may be optional at most.
+`
+      : `
+Collection mode: IN-PAGE LISTING (repeated cards on one page).
+- Schema fields describe each card/row in the dominant repeated group.
+`
 
   const prompt = `You are designing a typed field schema for a data Collection extracted from web pages.
-
+${contextLine}
 Entity: ${suggestion.entity ?? suggestion.label}
 Suggestion label: ${suggestion.label}
 Estimated records: ${suggestion.estimatedRecords ?? "unknown"}
-
+Page role: ${samplePage.pageRole}
+Structured data types: ${samplePage.structuredDataTypes.join(", ") || "(none)"}
+${modeBlock}
 Declared candidate fields:
 ${declaredFields || "(none)"}
 
 Observed sample field values from repeated groups:
-${sampleValues || "(none)"}
+${sampleValues || "(none — detail pages often have no in-page repeats; infer from page body)"}
 
-Sample page content (truncated):
-${content || "(none)"}
+Sample ${source} content from agent-browser / page study (truncated):
+${truncated || "(none)"}
 
 Return ONLY a JSON object with this exact shape:
 {
@@ -240,7 +310,7 @@ Return ONLY a JSON object with this exact shape:
     { "name": "<camelCase field>", "type": "string|number|boolean|string[]", "required": true|false, "description": "<short>" }
   ]
 }
-Prefer 3-8 meaningful fields. Mark a field required only if it should appear on every record (e.g. a title/name).`
+Prefer 4-10 meaningful body fields for per-url detail collections. Mark a field required only if it should appear on every record (e.g. a title/name).`
 
   const schema = await generateJson<InferredSchema>(prompt, {
     runId,
@@ -270,10 +340,11 @@ function extractorPrompt(
   schema: InferredSchema,
   samplePage: PageInspection,
   sampleInput: ExtractorInput,
+  mode: CollectionMode,
   cleanMarkdownReference?: string,
   extraContext?: string,
 ): string {
-  const { text, source } = pickPromptContent(sampleInput)
+  const { text, source } = pickPromptContent(sampleInput, mode)
   const content = truncate(text)
   const contextLine = extraContext?.trim()
     ? `\nUser context (prioritise these fields/goals when extracting):\n${extraContext.trim()}\n`
@@ -283,13 +354,25 @@ function extractorPrompt(
   const referenceBlock = cleanMarkdownReference
     ? `\nClean markdown reference (from agent-browser discovery — use to identify core content, NOT as regex target; parse Sample Input below):\n"""\n${truncate(cleanMarkdownReference, 2500)}\n"""\n`
     : ""
+  const modeLine =
+    mode === "per-url"
+      ? `
+Mode: ONE RECORD PER DETAIL PAGE
+- run(input) is called once per URL with that page's html/markdown (agent-browser a11y snapshot preferred in html).
+- Return usually a single record for THIS page's body fields.
+- NEVER invent a collection by pairing titles with URLs from a list — you only see one page.
+`
+      : `
+Mode: IN-PAGE LISTING
+- Extract every card/row from the TARGET repeated group on this page.
+`
 
   return `Write a PLAIN JavaScript (ES2020) extractor. Output ONLY code, no explanation, no markdown fences.
 
-Define exactly one function:
-  function run(input) { ... }
+${NODE_RUN_CONTRACT}
 ${contextLine}
-- input is an object: { html?: string, markdown?: string }
+${modeLine}
+- input is an object: { html?: string, markdown?: string, url?: string }
 - run MUST return an array of record objects matching this schema for entity "${schema.entity}":
 ${schemaSummary(schema)}
 
@@ -299,18 +382,19 @@ Hard requirements:
 - Every required string field MUST be present, trimmed, and non-empty on every returned record.
 - Skip partial/garbage records rather than emitting empty required fields.
 - Numbers should be parsed to JS numbers; arrays to JS arrays.
-${NOISE_EXTRACTION_RULES}
+${noiseRulesFor(mode)}
 
 Sample page inspection (from Stage 1 discovery — trust this over raw noise in the content):
 ${pageContext}
 
-Discovered repeated groups (extract from the TARGET group, ignore peripheral repeats):
+Discovered repeated groups (listing mode: extract from TARGET; per-url mode: often none):
 ${repeatedGroups}
 ${referenceBlock}
 Sample ${source} input the extractor will receive (truncated) - YOU MUST PARSE THIS:
 """
 ${content}
-"""`
+"""
+Sample page URL (available as input.url at runtime): ${samplePage.url}`
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +443,7 @@ async function testTool(
   inputs: ExtractorInput[],
   schema: InferredSchema,
   suggestion: Suggestion,
+  mode: CollectionMode,
   trace: { runId: string; phase: "build" | "run" }
 ): Promise<TestReport> {
   const { records, perPage } = await runToolOnPages(source, pages, inputs, trace)
@@ -465,6 +550,43 @@ async function testTool(
     message: countSane ? undefined : countDetail,
   })
 
+  // Test 5 (per-url): reject shallow title+url-only extractions when schema asks for body fields.
+  if (mode === "per-url") {
+    const bodyFields = schema.fields.filter(
+      (f) => !["url", "link", "href", "sourceUrl", "pageUrl"].includes(f.name),
+    )
+    const shallowNames = new Set(["title", "name", "label", "url", "link", "href"])
+    let depthOk = true
+    let depthDetail = ""
+    if (bodyFields.length >= 3 && records.length > 0) {
+      const richEnough = records.some((rec) => {
+        if (!isPlainRecord(rec)) return false
+        const filled = Object.entries(rec).filter(([key, value]) => {
+          if (shallowNames.has(key)) return false
+          if (typeof value === "string") return value.trim().length > 0
+          if (Array.isArray(value)) return value.length > 0
+          return value != null
+        })
+        return filled.length >= 2
+      })
+      depthOk = richEnough
+      depthDetail =
+        "Records look like title+url only — extract body fields (category, address, description, images, …) from each page's a11y/HTML"
+    }
+    cases.push({
+      name: "per-url:body-field-depth",
+      passed: depthOk,
+      message: depthOk ? undefined : depthDetail,
+    })
+    if (!depthOk && !sampleFailure) {
+      sampleFailure = {
+        input: failingInput,
+        error: "Shallow extraction",
+        detail: depthDetail,
+      }
+    }
+  }
+
   const passedCount = cases.filter((c) => c.passed).length
   return {
     passed: cases.every((c) => c.passed),
@@ -485,6 +607,7 @@ function repairPrompt(
   schema: InferredSchema,
   report: TestReport,
   samplePage: PageInspection,
+  mode: CollectionMode,
   cleanMarkdownReference?: string,
 ): string {
   const failing = report.cases.filter((c) => !c.passed)
@@ -492,7 +615,7 @@ function repairPrompt(
     .map((c) => `- ${c.name}: ${c.message ?? "failed"}`)
     .join("\n")
   const sample = report.sampleFailure
-  const { text } = pickPromptContent(sample?.input ?? {})
+  const { text } = pickPromptContent(sample?.input ?? {}, mode)
   const sampleInputText = truncate(text, 3000)
   const repeatedGroups = summarizeRepeatedGroups(samplePage)
   const referenceBlock = cleanMarkdownReference
@@ -501,8 +624,12 @@ function repairPrompt(
 
   return `The following PLAIN JavaScript extractor failed its tests. Fix it. Output ONLY corrected code, no explanation, no markdown fences.
 
+${NODE_RUN_CONTRACT}
+
 Schema (entity "${schema.entity}"):
 ${schemaSummary(schema)}
+
+Collection mode: ${mode === "per-url" ? "ONE RECORD PER DETAIL PAGE" : "IN-PAGE LISTING"}
 
 Failing tests:
 ${failureList}
@@ -510,10 +637,12 @@ ${failureList}
 Failure detail: ${sample?.detail ?? "see tests"}
 
 Key fixes likely needed: trim() every string field, drop records with empty required fields, ensure required fields always present.
-If extracting noise (ads, nav, related links): narrow to the TARGET repeated group and filter peripheral content.
-${NOISE_EXTRACTION_RULES}
+${mode === "per-url"
+  ? "If records are only title+url: parse the page body/a11y tree for category, address, what3words, description, images, etc."
+  : "If extracting noise (ads, nav, related links): narrow to the TARGET repeated group and filter peripheral content."}
+${noiseRulesFor(mode)}
 
-Discovered repeated groups (TARGET group):
+Discovered repeated groups:
 ${repeatedGroups}
 ${referenceBlock}
 Current extractor:
@@ -571,6 +700,7 @@ export async function buildCollection(
       : 0
   const samplePage = pages[samplePageIdx]
   const sampleInput = buildInputs[samplePageIdx]
+  const mode = resolveCollectionMode(suggestion, pages)
 
   // Optional clean markdown from Stage 1 discovery (agent-browser)
   const cleanMarkdownReference =
@@ -583,9 +713,16 @@ export async function buildCollection(
   onEvent?.({
     type: "progress",
     step: "schema",
-    detail: `Inferring schema for "${suggestion.entity ?? suggestion.label}"`,
+    detail: `Inferring schema for "${suggestion.entity ?? suggestion.label}" (${mode})`,
   })
-  const schema = await inferSchema(runId, suggestion, samplePage, sampleInput)
+  const schema = await inferSchema(
+    runId,
+    suggestion,
+    samplePage,
+    sampleInput,
+    mode,
+    extraContext,
+  )
   buildModelCalls++
 
   // The build loop is agentic: a Cursor agent (or Gemini fallback) writes the
@@ -602,7 +739,14 @@ export async function buildCollection(
       detail: `Writing extractor (${codegen.agent})`,
     })
     source = await codegen.send(
-      extractorPrompt(schema, samplePage, sampleInput, cleanMarkdownReference, extraContext),
+      extractorPrompt(
+        schema,
+        samplePage,
+        sampleInput,
+        mode,
+        cleanMarkdownReference,
+        extraContext,
+      ),
       "generate-extractor",
     )
     buildModelCalls++
@@ -614,10 +758,18 @@ export async function buildCollection(
       step: "test",
       detail: `Testing on ${pages.length} golden page${pages.length === 1 ? "" : "s"}`,
     })
-    report = await testTool(source, pages, buildInputs, schema, suggestion, {
-      runId,
-      phase: "build",
-    })
+    report = await testTool(
+      source,
+      pages,
+      buildInputs,
+      schema,
+      suggestion,
+      mode,
+      {
+        runId,
+        phase: "build",
+      },
+    )
     onEvent?.({
       type: "progress",
       step: "test-result",
@@ -635,15 +787,30 @@ export async function buildCollection(
         total: MAX_REPAIRS,
       })
       source = await codegen.send(
-        repairPrompt(source, schema, report, samplePage, cleanMarkdownReference),
+        repairPrompt(
+          source,
+          schema,
+          report,
+          samplePage,
+          mode,
+          cleanMarkdownReference,
+        ),
         `repair-extractor-${repairCount + 1}`,
       )
       buildModelCalls++
       repairCount++
-      report = await testTool(source, pages, buildInputs, schema, suggestion, {
-        runId,
-        phase: "build",
-      })
+      report = await testTool(
+        source,
+        pages,
+        buildInputs,
+        schema,
+        suggestion,
+        mode,
+        {
+          runId,
+          phase: "build",
+        },
+      )
       onEvent?.({
         type: "progress",
         step: "test-result",

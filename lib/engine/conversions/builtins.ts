@@ -161,7 +161,7 @@ export const registerBuiltinConversions = (): void => {
   })
 
   // html → markdown: thin client-safe morph for edge compatibility.
-  // Quality conversion lives in the html-to-markdown node (server / ProseMirror).
+  // Quality conversion lives in the html-to-markdown node (clipboardToMarkdown pipeline).
   registerConversion({
     from: socketType("html"),
     to: socketType("markdown"),
