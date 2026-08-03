@@ -306,7 +306,7 @@ Do **not** build automatic media extraction or transferable browser sessions yet
 |----------|--------|
 | Stage 1 browser | **agent-browser** (Vercel Labs CLI), shelled out from Node, headless, run locally |
 | Quick-check | `agent-browser read <url> --json` - HTTP fetch, no Chrome, parallel per URL |
-| Deep inspect | `agent-browser open` + `wait` + `snapshot -i` + `eval` (per-URL `--session`) |
+| Deep inspect | one session: `open` + `wait` + `snapshot -i` + `eval` (host CLI or `remote-agent-browser`) |
 | Stage 2 codegen | **Target:** Node Factory (`lib/factory`, AI Gateway). **Current `/api/build`:** Cursor agent + Gateway fallback |
 | Tool execution | `runExtractor` — local Node `vm` or Vercel Sandbox (`EXECUTION_BACKEND`) |
 | Caching | Local filesystem, hash-keyed; scrape/inspect once |
