@@ -321,4 +321,4 @@ npm install agent-browser     # project-local; 0 npm deps, native Rust binary
 agent-browser install         # download Chrome for Testing (first run only)
 ```
 
-Invoke from Node via `child_process.execFile("agent-browser", [...args, "--json"])`. A background Rust daemon persists between calls; use `--session <hash>` per URL for isolation/parallelism and `--idle-timeout 3m` to auto-shut after a run. Use `agent-browser batch` to chain `open -> wait -> snapshot -> eval` in one invocation. If Chrome cannot be downloaded in the environment, the `read` quick-check still works (pure HTTP) and the demo degrades to markdown/outline-only inspection.
+Invoke from Node via the host CLI (`execFile` of local `agent-browser`) for `read`, and via `remote-agent-browser` (`AgentBrowser.create`) when `INSPECT_BACKEND=sandbox` for deep Chrome. One session runs `open → wait → snapshot → eval → close` so page state persists. If Chrome/Sandbox is unavailable, the `read` quick-check still works (pure HTTP) and discovery degrades to markdown/outline-only inspection.

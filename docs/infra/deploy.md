@@ -46,10 +46,11 @@ Set in the Vercel project (Production + Preview as needed):
 | `FACTORY_MODEL` | Node Factory model id | Default `google/gemini-2.5-flash` |
 | `CURSOR_API_KEY` | Legacy Stage 2 only | Optional; omit in prod once factory is default |
 | `EXECUTION_BACKEND` | Online extractors | Auto-defaults to `sandbox` on Vercel |
-| `INSPECT_BACKEND` | Online browser study | Auto-defaults to `sandbox` on Vercel |
+| `INSPECT_BACKEND` | Online browser study | Auto-defaults to `sandbox` on Vercel; uses `remote-agent-browser` |
+| `INSPECT_SANDBOX_CONCURRENCY` | Cap Sandbox browsers | Default `3` (max 8); each deep inspect = one microVM |
+| `REMOTE_AGENT_BROWSER_IMAGE` | Optional image override | Default `remote-agent-browser:latest` |
 | `CODEGEN_BACKEND` | Stage 2 | `auto` until factory cutover; then `factory` |
-| `AGENT_BROWSER_SNAPSHOT_ID` | Fast Chrome in Sandbox | Create locally (below) |
-| `VERCEL_TOKEN` / `TEAM_ID` / `PROJECT_ID` | Local Sandbox from laptop | OIDC covers deployed app |
+| `VERCEL_TOKEN` / `TEAM_ID` / `PROJECT_ID` | Local Sandbox from laptop | Prefer `vercel env pull` (OIDC); OIDC covers deployed app |
 | ClickHouse vars | Optional traces | |
 
 CLI:
@@ -62,17 +63,17 @@ pnpm dlx vercel env pull .env.local   # optional: sync down for local use
 
 Do **not** commit `.env.local`.
 
-### Sandbox Chrome snapshot (recommended)
+### Sandbox browser inspect (`remote-agent-browser`)
 
-With project linked and `VERCEL_TOKEN` + `VERCEL_TEAM_ID` + `VERCEL_PROJECT_ID` in the shell (or after `vercel env pull`):
+Deep Chrome inspect online uses [`remote-agent-browser`](https://remote-agent-browser.dev): Chromium + `agent-browser` ship in a managed Sandbox image (no DIY snapshot / cold `dnf` install).
 
 ```bash
-pnpm sandbox:snapshot
-# → prints AGENT_BROWSER_SNAPSHOT_ID=snap_…
-pnpm dlx vercel env add AGENT_BROWSER_SNAPSHOT_ID
+pnpm dlx vercel link
+pnpm dlx vercel env pull .env.local
+# INSPECT_BACKEND=sandbox  (auto on Vercel)
 ```
 
-Without a snapshot, Sandbox still works but cold-installs Chromium (~minutes) per run.
+`quickRead` stays on the host CLI (HTTP, no Chrome). Only deep inspect / `studyPage` open a Sandbox browser session.
 
 ## 4. Deploy
 
@@ -95,7 +96,7 @@ Or connect the GitHub repo in the Vercel dashboard for PR previews + production 
 1. Open the deployment URL — canvas should load.
 2. `GET /api/runtime` — check backends/capabilities JSON.
 3. Expect: host `agent-browser` / Cursor **local** paths will fail on Vercel until Sandbox + OIDC are live (auto-default on Vercel).
-4. Document and Collection paths both use agent-browser study + AI Gateway codegen; set `AGENT_BROWSER_SNAPSHOT_ID` for faster cold starts.
+4. Document and Collection paths use agent-browser study (`remote-agent-browser` when `INSPECT_BACKEND=sandbox`) + AI Gateway codegen.
 5. Factory path needs AI Gateway (OIDC on Vercel) + Sandbox backends.
 
 ## 6. Local online Sandbox (optional)

@@ -1,57 +1,50 @@
 /**
- * Thin wrapper around the agent-browser CLI (Vercel Labs), shelled out from Node.
- *
- * We invoke the project-local native binary directly at
- * `<repoRoot>/node_modules/.bin/agent-browser` (verified: agent-browser 0.30.1).
- * NEVER via `pnpm exec` — that adds startup latency and resolution surprises.
+ * Thin wrapper around agent-browser (Vercel Labs).
  *
  * Two speeds:
- *   - quickRead(url): `read <url> --json` — pure HTTP fetch + markdown, NO Chrome.
- *   - deepInspect(url): per-URL `--session` + `batch` (open + wait + snapshot)
- *     followed by a direct `eval` of the in-page extractor.
+ *   - quickRead(url): host CLI `read <url> --json` — HTTP + markdown, NO Chrome.
+ *   - deepInspect(url): one InspectBrowser session (local CLI or remote-agent-browser)
+ *     for open → wait → snapshot → eval → close.
  *
- * Observed JSON shapes (probed against live pages with v0.30.1):
- *   read/open/eval/snapshot:  { success: boolean, data: <payload>, error: string|null }
+ * Observed JSON shapes (agent-browser --json / RAB output: 'json'):
+ *   read/open/eval/snapshot:  { success, data, error }
  *     - read.data:     { content, contentType, finalUrl, source, status, truncated, url }
  *     - open.data:     { title, url }
- *     - eval.data:     { origin, result }            // result = the JS return value
- *     - snapshot.data: { origin, refs: {eN:{name,role}}, snapshot: "<text tree>" }
- *   batch:  TOP-LEVEL ARRAY of { command: string[], error, result, success }
- *           (NOT wrapped in { success, data }).
- *   wait (inside batch): result = { state: "networkidle" }
- *
- * Tokenization quirk: inside `batch`, each command string is split on whitespace
- * by the CLI. A large `eval` extractor would be mangled, so the extractor is run
- * as its OWN `eval` invocation (single argv element = no tokenization) rather than
- * inside the batch.
+ *     - eval.data:     { origin, result }
+ *     - snapshot.data: { origin, refs, snapshot }
  */
 import { hashKey } from "@/lib/cache/fs-cache"
-import { runAgentBrowser } from "./browser-runtime"
+import {
+  runLocalAgentBrowser,
+  withInspectBrowser,
+} from "./browser-runtime"
 
 const QUICK_TIMEOUT_MS = 30_000
 const DEEP_TIMEOUT_MS = 60_000
 
 type AbEnvelope = { success: boolean; data: unknown; error: string | null }
-type AbBatchItem = {
-  command: string[]
-  success: boolean
-  error: string | null
-  result: unknown
-}
 
-export async function runAB(args: string[], timeoutMs = QUICK_TIMEOUT_MS): Promise<unknown> {
-  return runAgentBrowser(args, timeoutMs)
+/** Host CLI agent-browser (quickRead / legacy callers). */
+export async function runAB(
+  args: string[],
+  timeoutMs = QUICK_TIMEOUT_MS
+): Promise<unknown> {
+  return runLocalAgentBrowser(args, timeoutMs)
 }
 
 function asEnvelope(value: unknown): AbEnvelope {
   if (value && typeof value === "object" && "success" in value) {
     return value as AbEnvelope
   }
-  return { success: false, data: null, error: "unexpected agent-browser output shape" }
+  return {
+    success: false,
+    data: null,
+    error: "unexpected agent-browser output shape",
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Quick-check: HTTP fetch + markdown, no Chrome. Runs for every URL in parallel.
+// Quick-check: HTTP fetch + markdown, no Chrome. Always host CLI.
 // ---------------------------------------------------------------------------
 
 export type QuickReadResult = {
@@ -116,54 +109,49 @@ function sessionFor(url: string): string {
   return `disc-${hashKey(url).slice(0, 16)}`
 }
 
-export async function deepInspect(url: string, extractorJs: string): Promise<DeepInspectResult> {
+export async function deepInspect(
+  url: string,
+  extractorJs: string
+): Promise<DeepInspectResult> {
   const session = sessionFor(url)
   try {
-    // Heavy navigation steps chained in one invocation (simple, space-free args).
-    const batchRaw = await runAB(
-      [
-        "--session",
-        session,
-        "batch",
-        `open ${url}`,
-        "wait --load networkidle",
-        "snapshot -i",
-      ],
-      DEEP_TIMEOUT_MS
-    )
+    return await withInspectBrowser(session, async (browser) => {
+      const openRes = await browser.exec<{ title?: string; url?: string }>(
+        "open",
+        {
+          args: [url],
+          output: "json",
+          timeoutMs: DEEP_TIMEOUT_MS,
+        }
+      )
+      if (!openRes.ok) return { unavailable: true }
 
-    let snapshot: string | undefined
-    if (Array.isArray(batchRaw)) {
-      const items = batchRaw as AbBatchItem[]
-      const openOk = items[0]?.success === true
-      if (!openOk) {
-        return { unavailable: true }
-      }
-      const snap = items.find((i) => i.command[0] === "snapshot")
-      const snapData = snap?.result as { snapshot?: string } | undefined
-      snapshot = snapData?.snapshot
-    } else {
-      // Some failures surface as a single envelope rather than a batch array.
-      const env = asEnvelope(batchRaw)
-      if (!env.success) return { unavailable: true }
-    }
+      await browser
+        .exec("wait", {
+          args: ["--load", "networkidle"],
+          timeoutMs: DEEP_TIMEOUT_MS,
+        })
+        .catch(() => undefined)
 
-    // The extractor is run separately (single argv = no batch tokenization).
-    const evalRaw = await runAB(["--session", session, "eval", extractorJs], DEEP_TIMEOUT_MS)
-    const evalEnv = asEnvelope(evalRaw)
-    const evalData = evalEnv.data as { result?: unknown } | null
-    const evalResult = evalEnv.success ? evalData?.result : undefined
+      const snapRes = await browser.exec<{ snapshot?: string }>("snapshot", {
+        args: ["-i"],
+        output: "json",
+        timeoutMs: DEEP_TIMEOUT_MS,
+      })
+      const snapshot = snapRes.ok ? snapRes.data?.snapshot : undefined
 
-    return { snapshot, evalResult, unavailable: false }
+      // Separate eval so large JS is a single argv (no batch tokenization).
+      const evalRes = await browser.exec<{ result?: unknown }>("eval", {
+        args: [extractorJs],
+        output: "json",
+        timeoutMs: DEEP_TIMEOUT_MS,
+      })
+      const evalResult = evalRes.ok ? evalRes.data?.result : undefined
+
+      return { snapshot, evalResult, unavailable: false }
+    })
   } catch {
     // Chrome unavailable / timeout / crash — degrade gracefully to quickRead only.
     return { unavailable: true }
-  } finally {
-    // Best-effort cleanup; never let a close failure surface.
-    try {
-      await runAB(["--session", session, "close"], QUICK_TIMEOUT_MS)
-    } catch {
-      /* ignore */
-    }
   }
 }

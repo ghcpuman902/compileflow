@@ -78,14 +78,13 @@ export const listCapabilities = (): Capability[] => {
       id: "inspect.agent-browser.sandbox",
       available: inspect === "sandbox" && sandboxOk,
       locus: "vercel-sandbox",
-      note: process.env.AGENT_BROWSER_SNAPSHOT_ID
-        ? "Using AGENT_BROWSER_SNAPSHOT_ID"
-        : "Works without snapshot but cold-installs Chrome (~minutes).",
+      note: "remote-agent-browser (managed Chromium image in Vercel Sandbox).",
     },
     {
       id: "inspect.quick-read",
       available: true,
-      locus: inspect === "sandbox" ? "vercel-sandbox" : "host-cli",
+      locus: "host-cli",
+      note: "Host agent-browser read (HTTP, no Chrome).",
     },
   ]
 }

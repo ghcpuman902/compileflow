@@ -27,8 +27,8 @@ importers:
         specifier: ^1.1.9
         version: 1.1.9(react@19.2.7)
       '@vercel/sandbox':
-        specifier: ^2.7.1
-        version: 2.7.1
+        specifier: ^2.9.2
+        version: 2.9.2
       '@xyflow/react':
         specifier: ^12.11.1
         version: 12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -86,6 +86,9 @@ importers:
       react-resizable-panels:
         specifier: ^4.11.2
         version: 4.11.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      remote-agent-browser:
+        specifier: ^1.0.0
+        version: 1.0.0
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
@@ -323,6 +326,7 @@ packages:
 
   '@clickhouse/client-common@1.22.0':
     resolution: {integrity: sha512-MQgXRhoYXut6GhRrTJlub42bnPX7+5Vm+5gHNR0zZXU5+EwZKsBgMXiWXPOerAmQd3weGKm8hzoeZJCfU3Cw2w==}
+    deprecated: 'Deprecated: import from @clickhouse/client or @clickhouse/client-web instead.'
 
   '@clickhouse/client@1.22.0':
     resolution: {integrity: sha512-iQAAM4VT9fO7mYVOkGB/Ul9Xxuf0atKn+GFceZqfE8xFakV8KOAQxR3tfNrXFMlJ8T+Q3gbrpfLFyj7/TbOwyA==}
@@ -2158,8 +2162,8 @@ packages:
     resolution: {integrity: sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==}
     engines: {node: '>= 20'}
 
-  '@vercel/sandbox@2.7.1':
-    resolution: {integrity: sha512-znyIIn08cxEw11kMOk9oo2Slmst5j052RJBFxhrQdSrup1ZVobhmnk0Rgj/VZGqwGDKU/yceyvQoB69tOsBOOw==}
+  '@vercel/sandbox@2.9.2':
+    resolution: {integrity: sha512-tnPtCNL6MZKM9eRYvmyL0geA2Nifq+PSxVXBNhk/lQNeCWgMp/EYzCDOotKEWR/VH+c0Yv9HG4qk0w2I65xnLA==}
 
   '@vitest/expect@4.1.10':
     resolution: {integrity: sha512-YsCn+qAk1GWjQOWFEsEcL2gNQ0zmVmQu3T03qP6UyjhtmdtwtbuI+DASn/7iQB3HGTXkdBwGddzxPlmiql5vlA==}
@@ -4236,6 +4240,9 @@ packages:
 
   regl@2.1.1:
     resolution: {integrity: sha512-+IOGrxl3FZ8ZM9ixCWQZzFRiRn7Rzn9bu3iFHwg/yz4tlOUQgbO4PHLgG+1ZT60zcIV8tief6Qrmyl8qcoJP0g==}
+
+  remote-agent-browser@1.0.0:
+    resolution: {integrity: sha512-dKD1r9guXv4YcLkxMi6UCcW8tP/1QIKy1kXZytNtorf3Z7jO8UziveNRVWPgwZUA1AdWs4vapUUVZNwB/NxlRA==}
 
   require-from-string@2.0.2:
     resolution: {integrity: sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==}
@@ -6851,7 +6858,7 @@ snapshots:
 
   '@vercel/oidc@3.2.0': {}
 
-  '@vercel/sandbox@2.7.1':
+  '@vercel/sandbox@2.9.2':
     dependencies:
       '@vercel/oidc': 3.2.0
       '@workflow/serde': 4.1.0-beta.2
@@ -9101,6 +9108,13 @@ snapshots:
       set-function-name: 2.0.2
 
   regl@2.1.1: {}
+
+  remote-agent-browser@1.0.0:
+    dependencies:
+      '@vercel/sandbox': 2.9.2
+    transitivePeerDependencies:
+      - bare-abort-controller
+      - react-native-b4a
 
   require-from-string@2.0.2: {}
 
