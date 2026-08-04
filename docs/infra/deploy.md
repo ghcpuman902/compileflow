@@ -112,7 +112,7 @@ pnpm dev   # you run this; agents should not start the dev server
 
 ## Gotchas
 
-- **Ephemeral FS:** `.cache/` does not survive across serverless instances — treat cloud cache as broken until Blob/DB.
+- **Writable FS:** On Vercel, inspect/build cache and `output/` write under `/tmp/compileflow-*` (cwd `/var/task` is read-only). Still ephemeral across instances — Blob/DB is the durable fix.
 - **Function duration:** Discover/build/Sandbox can be long — Fluid Compute default timeouts are usually enough; raise `maxDuration` on slow routes if needed.
 - **Node 24:** Match Vercel project Node version to `24.x`.
 - **Never** commit `.vercel` secrets or `.env.local`.

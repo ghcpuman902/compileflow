@@ -16,7 +16,11 @@ import { promises as fs } from "fs"
 import path from "path"
 import { generateJson } from "@/lib/integrations/llm"
 import { createCodeGen, runExtractor } from "@/lib/runtime"
-import { cacheGet, cacheSet } from "@/lib/cache/fs-cache"
+import {
+  cacheGet,
+  cacheSet,
+  resolveWritableDataDir,
+} from "@/lib/cache/fs-cache"
 import { traceEvent } from "@/lib/trace/trace"
 import { serializeCollection } from "@/lib/workflow/serialize-records"
 import { NODE_RUN_CONTRACT } from "@/lib/factory/node-contract"
@@ -853,7 +857,7 @@ export async function buildCollection(
   const ext = EXT[format]
   await cacheSet("output", `${runId}:${format}`, { format, serialized, records })
 
-  const outputDir = path.resolve(process.cwd(), "output")
+  const outputDir = resolveWritableDataDir("output")
   await fs.mkdir(outputDir, { recursive: true })
   const outputPath = path.join(outputDir, `${runId}.${ext}`)
   await fs.writeFile(outputPath, serialized, "utf-8")
