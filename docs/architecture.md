@@ -37,4 +37,6 @@ Types live in `lib/workflow/content-types.ts`. Prefer a separate compile IR from
 
 `GET /api/runtime` and `listCapabilities()` advertise what this process can do (local CLI vs Sandbox vs factory). Deep Chrome inspect stays a first-class **offline / companion** capability.
 
+Local companion (paired daemon / optional Tauri shell) is **design-only** for now — decisions and rejected options: [infra/companion.md](./infra/companion.md).
+
 Hackathon-era role diagrams and IR sketches: [archive/hackathon/02-architecture-and-models.md](./archive/hackathon/02-architecture-and-models.md).
