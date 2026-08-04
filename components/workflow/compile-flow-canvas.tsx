@@ -78,6 +78,11 @@ import type {
   BuildStreamEvent,
   DiscoverStreamEvent,
 } from "@/lib/workflow/pipeline-events"
+import {
+  completeBuildProgress,
+  failBuildProgress,
+  foldBuildProgressEvent,
+} from "@/lib/workflow/fold-build-progress"
 import { consumeNdjsonStream } from "@/lib/flow/consume-ndjson-stream"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
 import { makeCanvasNodeId } from "@/lib/flow/canvas-id"
@@ -512,7 +517,11 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       patchSpider(factoryId, spiderId, () => ({
         buildStatus: "building",
         buildError: undefined,
-        buildProgress: { step: "start", detail: "Starting build…", history: [] },
+        buildProgress: {
+          step: "start",
+          detail: "Starting build…",
+          actions: [],
+        },
         toolSource: undefined,
         toolSchema: undefined,
       }))
@@ -580,24 +589,12 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           (event) => {
             if (event.type === "progress") {
               setBuildStepDetail(event.detail)
-              const entry = {
-                step: event.step,
-                detail: event.detail,
-                at: Date.now(),
-              }
-              patchSpider(factoryId, spiderId, (current) => {
-                const history = [
-                  ...(current.buildProgress?.history ?? []),
-                  entry,
-                ].slice(-32)
-                return {
-                  buildProgress: {
-                    step: event.step,
-                    detail: event.detail,
-                    history,
-                  },
-                }
-              })
+              patchSpider(factoryId, spiderId, (current) => ({
+                buildProgress: foldBuildProgressEvent(
+                  current.buildProgress,
+                  event,
+                ),
+              }))
             } else if (event.type === "result") {
               artifact = event.artifact
             } else if (event.type === "error") {
@@ -610,9 +607,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         if (!artifact) throw new Error("Build produced no artifact")
         const built: BuildArtifactPayload = artifact
 
-        patchSpider(factoryId, spiderId, () => ({
+        patchSpider(factoryId, spiderId, (current) => ({
           buildStatus: "approved",
-          buildProgress: undefined,
+          buildProgress: completeBuildProgress(current.buildProgress),
           toolSource: built.tool?.source,
           toolSchema: built.tool?.schema,
           build: {
@@ -648,9 +645,10 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           : error instanceof Error
             ? error.message
             : "Build failed"
-        patchSpider(factoryId, spiderId, () => ({
+        patchSpider(factoryId, spiderId, (current) => ({
           buildStatus: "failed",
           buildError: message,
+          buildProgress: failBuildProgress(current.buildProgress, message),
         }))
 
         updateNodeData(factoryId, (data) => {
@@ -863,7 +861,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         buildProgress: {
           step: "start",
           detail: "Spawning spider…",
-          history: [],
+          actions: [],
         },
         runState: "idle",
         detached: false,

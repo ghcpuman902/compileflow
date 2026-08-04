@@ -33,7 +33,11 @@ import type {
   RawPage,
   Suggestion,
 } from "@/lib/workflow/content-types"
-import type { PipelineEventHandler } from "@/lib/workflow/pipeline-events"
+import {
+  truncateForProgress,
+  type PipelineEventHandler,
+  type ProgressPart,
+} from "@/lib/workflow/pipeline-events"
 
 const TIMEOUT_MS = 4000
 const MAX_REPAIRS = 3
@@ -677,6 +681,61 @@ function preview(serialized: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Progress helpers (agentic timeline parts)
+// ---------------------------------------------------------------------------
+
+const formatTestReportLog = (report: TestReport): string => {
+  const lines = report.cases.map(
+    (c) => `${c.passed ? "PASS" : "FAIL"}  ${c.name}${c.message ? ` — ${c.message}` : ""}`
+  )
+  if (report.sampleFailure) {
+    lines.push("")
+    lines.push(`sampleFailure: ${report.sampleFailure.error}`)
+    lines.push(report.sampleFailure.detail)
+    if (report.sampleFailure.input.url) {
+      lines.push(`url: ${report.sampleFailure.input.url}`)
+    }
+  }
+  lines.push("")
+  lines.push(
+    `${report.passedCount}/${report.total} golden tests passed · ${report.records.length} records`
+  )
+  return lines.join("\n")
+}
+
+const testResultParts = (
+  report: TestReport,
+  round: number
+): ProgressPart[] => {
+  const id = `run_golden_tests-${round}`
+  return [
+    {
+      id,
+      kind: "tool",
+      title: round === 0 ? "run_golden_tests" : `run_golden_tests (round ${round})`,
+      status: report.passed ? "complete" : "error",
+      input: { total: report.total, records: report.records.length },
+      output: {
+        passed: report.passed,
+        passedCount: report.passedCount,
+        total: report.total,
+        cases: report.cases,
+      },
+      errorText: report.passed
+        ? undefined
+        : report.sampleFailure?.detail ?? "Golden tests failed",
+    },
+    {
+      id: `${id}-log`,
+      kind: "log",
+      title: "Test runner output",
+      status: report.passed ? "complete" : "error",
+      text: formatTestReportLog(report),
+    },
+  ]
+}
+
+// ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
 
@@ -717,7 +776,21 @@ export async function buildCollection(
   onEvent?.({
     type: "progress",
     step: "schema",
+    action: "schema",
     detail: `Inferring schema for "${suggestion.entity ?? suggestion.label}" (${mode})`,
+    parts: [
+      {
+        id: "infer_schema",
+        kind: "tool",
+        title: "infer_schema",
+        status: "running",
+        input: {
+          entity: suggestion.entity ?? suggestion.label,
+          mode,
+          fields: suggestion.fields?.map((f) => f.name) ?? [],
+        },
+      },
+    ],
   })
   const schema = await inferSchema(
     runId,
@@ -728,6 +801,26 @@ export async function buildCollection(
     extraContext,
   )
   buildModelCalls++
+  onEvent?.({
+    type: "progress",
+    step: "schema",
+    action: "schema",
+    detail: `Inferred ${schema.fields.length} fields for "${schema.entity}"`,
+    parts: [
+      {
+        id: "infer_schema",
+        kind: "tool",
+        title: "infer_schema",
+        status: "complete",
+        input: {
+          entity: suggestion.entity ?? suggestion.label,
+          mode,
+          fields: suggestion.fields?.map((f) => f.name) ?? [],
+        },
+        output: schema,
+      },
+    ],
+  })
 
   // The build loop is agentic: a Cursor agent (or Gemini fallback) writes the
   // extractor, then patches it via follow-up sends until the golden tests pass.
@@ -737,30 +830,78 @@ export async function buildCollection(
   try {
     // c. Generate extractor (model-call build).
     signal?.throwIfAborted()
+    const generatePrompt = extractorPrompt(
+      schema,
+      samplePage,
+      sampleInput,
+      mode,
+      cleanMarkdownReference,
+      extraContext,
+    )
     onEvent?.({
       type: "progress",
       step: "codegen",
+      action: "codegen",
       detail: `Writing extractor (${codegen.agent})`,
+      parts: [
+        {
+          id: "write_extractor",
+          kind: "tool",
+          title: "write_extractor",
+          status: "running",
+          input: {
+            agent: codegen.agent,
+            prompt: truncateForProgress(generatePrompt, 4_000),
+          },
+        },
+      ],
     })
-    source = await codegen.send(
-      extractorPrompt(
-        schema,
-        samplePage,
-        sampleInput,
-        mode,
-        cleanMarkdownReference,
-        extraContext,
-      ),
-      "generate-extractor",
-    )
+    source = await codegen.send(generatePrompt, "generate-extractor")
     buildModelCalls++
+    onEvent?.({
+      type: "progress",
+      step: "codegen",
+      action: "codegen",
+      detail: `Wrote extractor (${codegen.agent}, ${source.length} chars)`,
+      parts: [
+        {
+          id: "write_extractor",
+          kind: "tool",
+          title: "write_extractor",
+          status: "complete",
+          input: {
+            agent: codegen.agent,
+            prompt: truncateForProgress(generatePrompt, 4_000),
+          },
+          output: { chars: source.length, agent: codegen.agent },
+        },
+        {
+          id: "write_extractor-code",
+          kind: "code",
+          title: "Generated extractor",
+          status: "complete",
+          language: "javascript",
+          text: truncateForProgress(source),
+        },
+      ],
+    })
 
     // d. Test across the golden pages.
     signal?.throwIfAborted()
     onEvent?.({
       type: "progress",
       step: "test",
+      action: "test-repair",
       detail: `Testing on ${pages.length} golden page${pages.length === 1 ? "" : "s"}`,
+      parts: [
+        {
+          id: "run_golden_tests-0",
+          kind: "tool",
+          title: "run_golden_tests",
+          status: "running",
+          input: { pages: pages.length },
+        },
+      ],
     })
     report = await testTool(
       source,
@@ -777,32 +918,77 @@ export async function buildCollection(
     onEvent?.({
       type: "progress",
       step: "test-result",
+      action: "test-repair",
       detail: `${report.passedCount}/${report.total} golden tests passed`,
+      parts: testResultParts(report, 0),
     })
 
     // e. Repair loop (each patch is a model-call build).
     while (!report.passed && repairCount < MAX_REPAIRS) {
       signal?.throwIfAborted()
+      const round = repairCount + 1
+      const fixPrompt = repairPrompt(
+        source,
+        schema,
+        report,
+        samplePage,
+        mode,
+        cleanMarkdownReference,
+      )
       onEvent?.({
         type: "progress",
         step: "repair",
-        detail: `Repair round ${repairCount + 1}/${MAX_REPAIRS}`,
-        index: repairCount + 1,
+        action: "test-repair",
+        detail: `Repair round ${round}/${MAX_REPAIRS}`,
+        index: round,
         total: MAX_REPAIRS,
+        parts: [
+          {
+            id: `repair_extractor-${round}`,
+            kind: "tool",
+            title: `repair_extractor (${round}/${MAX_REPAIRS})`,
+            status: "running",
+            input: {
+              prompt: truncateForProgress(fixPrompt, 4_000),
+              failures: report.cases.filter((c) => !c.passed).map((c) => c.name),
+            },
+          },
+        ],
       })
-      source = await codegen.send(
-        repairPrompt(
-          source,
-          schema,
-          report,
-          samplePage,
-          mode,
-          cleanMarkdownReference,
-        ),
-        `repair-extractor-${repairCount + 1}`,
-      )
+      source = await codegen.send(fixPrompt, `repair-extractor-${round}`)
       buildModelCalls++
       repairCount++
+      onEvent?.({
+        type: "progress",
+        step: "repair",
+        action: "test-repair",
+        detail: `Repair round ${round}/${MAX_REPAIRS} applied`,
+        index: round,
+        total: MAX_REPAIRS,
+        parts: [
+          {
+            id: `repair_extractor-${round}`,
+            kind: "tool",
+            title: `repair_extractor (${round}/${MAX_REPAIRS})`,
+            status: "complete",
+            input: {
+              prompt: truncateForProgress(fixPrompt, 4_000),
+              failures: report.cases
+                .filter((c) => !c.passed)
+                .map((c) => c.name),
+            },
+            output: { chars: source.length },
+          },
+          {
+            id: `repair_extractor-${round}-code`,
+            kind: "code",
+            title: `Repaired extractor (round ${round})`,
+            status: "complete",
+            language: "javascript",
+            text: truncateForProgress(source),
+          },
+        ],
+      })
       report = await testTool(
         source,
         pages,
@@ -818,7 +1004,9 @@ export async function buildCollection(
       onEvent?.({
         type: "progress",
         step: "test-result",
+        action: "test-repair",
         detail: `${report.passedCount}/${report.total} golden tests passed`,
+        parts: testResultParts(report, round),
       })
     }
   } finally {
@@ -827,7 +1015,20 @@ export async function buildCollection(
 
   // Freeze the compiled tool.
   signal?.throwIfAborted()
-  onEvent?.({ type: "progress", step: "freeze", detail: "Freezing spider tool" })
+  onEvent?.({
+    type: "progress",
+    step: "freeze",
+    action: "freeze",
+    detail: "Freezing spider tool",
+    parts: [
+      {
+        id: "freeze_tool",
+        kind: "tool",
+        title: "freeze_tool",
+        status: "running",
+      },
+    ],
+  })
   const tool: CompiledTool = {
     id: `tool_${runId}`,
     schema: schema as unknown as Record<string, unknown>,
@@ -837,12 +1038,37 @@ export async function buildCollection(
     createdAt: new Date().toISOString(),
   }
   await cacheSet("tools", tool.id, tool)
+  onEvent?.({
+    type: "progress",
+    step: "freeze",
+    action: "freeze",
+    detail: `Frozen ${tool.id} v${tool.version}`,
+    parts: [
+      {
+        id: "freeze_tool",
+        kind: "tool",
+        title: "freeze_tool",
+        status: "complete",
+        output: { id: tool.id, version: tool.version, chars: source.length },
+      },
+    ],
+  })
 
   // f. RUN phase: deterministic, ZERO model calls.
   onEvent?.({
     type: "progress",
     step: "run",
+    action: "run",
     detail: "Deterministic run across golden pages (0 model calls)",
+    parts: [
+      {
+        id: "deterministic_run",
+        kind: "tool",
+        title: "deterministic_run",
+        status: "running",
+        input: { pages: pages.length },
+      },
+    ],
   })
   const runInputs = await Promise.all(
     pages.map((p) => getPageInput(p, { trace: { runId } }))
@@ -850,6 +1076,34 @@ export async function buildCollection(
   const { records } = await runToolOnPages(tool.source, pages, runInputs, {
     runId,
     phase: "run",
+  })
+  onEvent?.({
+    type: "progress",
+    step: "run",
+    action: "run",
+    detail: `Extracted ${records.length} records (0 model calls)`,
+    parts: [
+      {
+        id: "deterministic_run",
+        kind: "tool",
+        title: "deterministic_run",
+        status: "complete",
+        input: { pages: pages.length },
+        output: { records: records.length },
+      },
+      {
+        id: "deterministic_run-log",
+        kind: "log",
+        title: "Run output",
+        status: "complete",
+        text: [
+          `$ runExtractor × ${pages.length} pages`,
+          `records: ${records.length}`,
+          `model calls: 0`,
+          `repairs used: ${repairCount}`,
+        ].join("\n"),
+      },
+    ],
   })
 
   // g. Serialize + persist.

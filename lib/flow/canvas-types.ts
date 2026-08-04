@@ -5,6 +5,7 @@ import type {
   OutputFormat,
   Suggestion,
 } from "@/lib/workflow/content-types"
+import type { ProgressPart } from "@/lib/workflow/pipeline-events"
 
 export type FlowNodeKind =
   | "url"
@@ -62,11 +63,31 @@ export type SpiderBuildResult = {
   records?: unknown[]
 }
 
+export type BuildActionStatus = "pending" | "running" | "complete" | "error"
+
+/** One major grouped action in the agentic build timeline. */
+export type BuildAction = {
+  id: string
+  /** schema | codegen | test-repair | freeze | run | … */
+  action: string
+  label: string
+  status: BuildActionStatus
+  detail?: string
+  at: number
+  parts: ProgressPart[]
+}
+
 /** Live Stage-2 build progress streamed into the spider + inspect panel. */
 export type SpiderBuildProgress = {
   step: string
   detail?: string
-  history: Array<{ step: string; detail?: string; at: number }>
+  /** Hierarchical agentic timeline (preferred). */
+  actions: BuildAction[]
+  /**
+   * Legacy flat history kept optional for older in-memory nodes during HMR.
+   * New builds only write `actions`.
+   */
+  history?: Array<{ step: string; detail?: string; at: number }>
 }
 
 /** A single URL that failed inspection or extraction during a spider run. */
