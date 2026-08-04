@@ -213,7 +213,7 @@ export const SpiderInspectPanel = ({
       <Tabs defaultValue="progress" className="flex min-h-0 flex-1 flex-col gap-0">
         <TabsList
           variant="line"
-          className="w-full justify-start rounded-none border-b border-border px-2"
+          className="w-full shrink-0 justify-start rounded-none border-b border-border px-2"
         >
           <TabsTrigger value="progress" className="font-mono text-[10px]">
             Progress
