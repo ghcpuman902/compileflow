@@ -118,14 +118,19 @@ export const SpiderInspectPanel = ({
     outputFamily,
   ])
 
+  // Mobile: full-bleed overlay above the canvas/toolbar so headers stay readable.
+  // Desktop: docked right column beside the canvas.
+  const panelClassName = cn(
+    "flex flex-col border-l border-border bg-background",
+    "absolute inset-0 z-40 w-full",
+    "md:relative md:inset-auto md:z-auto md:w-[min(28rem,100%)] md:shrink-0",
+  )
+
   if (!spider) {
     return (
-      <aside
-        className="flex w-[min(28rem,100%)] shrink-0 flex-col border-l border-border bg-background"
-        aria-label="Spider inspect"
-      >
-        <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-          <Bug className="size-3.5 text-emerald-600" aria-hidden />
+      <aside className={panelClassName} aria-label="Spider inspect">
+        <header className="relative z-10 flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2">
+          <Bug className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
           <span className="min-w-0 flex-1 truncate font-mono text-xs">
             Spider missing
           </span>
@@ -133,6 +138,7 @@ export const SpiderInspectPanel = ({
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="shrink-0"
             onClick={onClose}
             aria-label="Close inspect panel"
           >
@@ -148,12 +154,12 @@ export const SpiderInspectPanel = ({
 
   return (
     <aside
-      className="flex w-[min(28rem,100%)] shrink-0 flex-col border-l border-border bg-background"
+      className={panelClassName}
       aria-label={`Inspect spider ${spider.label}`}
     >
-      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <header className="relative z-10 flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2">
         <Bug className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-hidden">
           <p className="truncate font-mono text-xs text-foreground">
             {spider.label}
           </p>
@@ -169,38 +175,39 @@ export const SpiderInspectPanel = ({
                   : ""}
           </p>
         </div>
-        {isBuilding ? (
-          <Loader2
-            className="size-3.5 shrink-0 animate-spin text-violet-500"
-            aria-hidden
-          />
-        ) : spider.buildStatus === "approved" ? (
-          <CheckCircle2
-            className="size-3.5 shrink-0 text-emerald-600"
-            aria-hidden
-          />
-        ) : null}
-        {canRun ? (
+        <div className="flex shrink-0 items-center gap-0.5">
+          {isBuilding ? (
+            <Loader2
+              className="size-3.5 animate-spin text-violet-500"
+              aria-hidden
+            />
+          ) : spider.buildStatus === "approved" ? (
+            <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+          ) : null}
+          {canRun ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0"
+              onClick={() => runSpider(spiderId)}
+              aria-label="Run spider"
+              title="Run spider on connected URLs"
+            >
+              <Play className="size-3.5" />
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            onClick={() => runSpider(spiderId)}
-            aria-label="Run spider"
-            title="Run spider on connected URLs"
+            className="shrink-0"
+            onClick={onClose}
+            aria-label="Close inspect panel"
           >
-            <Play className="size-3.5" />
+            <X className="size-3.5" />
           </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-          aria-label="Close inspect panel"
-        >
-          <X className="size-3.5" />
-        </Button>
+        </div>
       </header>
 
       <Tabs defaultValue="progress" className="flex min-h-0 flex-1 flex-col gap-0">

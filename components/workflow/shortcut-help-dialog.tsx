@@ -42,7 +42,7 @@ const SHORTCUT_SECTIONS: { title: string; entries: ShortcutEntry[] }[] = [
   {
     title: "Workspace",
     entries: [
-      { keys: ["⌘", "B"], description: "Toggle sidebar" },
+      { keys: ["⌘", "B"], description: "Toggle left sidebar" },
       { keys: ["?"], description: "Show this help" },
     ],
   },

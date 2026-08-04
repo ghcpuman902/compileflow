@@ -24,6 +24,13 @@ export type AddNodeRequest = {
   engineKind?: string
 }
 
+export type InspectPanelControls = {
+  isOpen: boolean
+  /** True when a spider was inspected this session and can be re-opened. */
+  canOpen: boolean
+  toggle: () => void
+}
+
 type WorkspaceCanvasContextValue = {
   activeWorkspaceId: string | null
   setActiveWorkspaceId: (id: string) => void
@@ -38,6 +45,9 @@ type WorkspaceCanvasContextValue = {
   bumpWorkspacesRevision: () => void
   requestAddNode: (request?: AddNodeRequest) => void
   registerAddNodeHandler: (handler: ((request?: AddNodeRequest) => void) | null) => void
+  /** Right-side spider inspect panel (registered by the canvas). */
+  inspectPanel: InspectPanelControls
+  registerInspectPanelControls: (controls: InspectPanelControls | null) => void
 }
 
 const WorkspaceCanvasContext = createContext<WorkspaceCanvasContextValue | null>(
@@ -60,6 +70,11 @@ export const WorkspaceCanvasProvider = ({
   const addNodeHandlerRef = useRef<((request?: AddNodeRequest) => void) | null>(
     null,
   )
+  const inspectToggleRef = useRef<(() => void) | null>(null)
+  const [inspectPanelMeta, setInspectPanelMeta] = useState({
+    isOpen: false,
+    canOpen: false,
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -132,6 +147,30 @@ export const WorkspaceCanvasProvider = ({
     addNodeHandlerRef.current?.(request)
   }, [])
 
+  const registerInspectPanelControls = useCallback(
+    (controls: InspectPanelControls | null) => {
+      inspectToggleRef.current = controls?.toggle ?? null
+      setInspectPanelMeta({
+        isOpen: controls?.isOpen ?? false,
+        canOpen: controls?.canOpen ?? false,
+      })
+    },
+    [],
+  )
+
+  const toggleInspectPanel = useCallback(() => {
+    inspectToggleRef.current?.()
+  }, [])
+
+  const inspectPanel = useMemo<InspectPanelControls>(
+    () => ({
+      isOpen: inspectPanelMeta.isOpen,
+      canOpen: inspectPanelMeta.canOpen,
+      toggle: toggleInspectPanel,
+    }),
+    [inspectPanelMeta.canOpen, inspectPanelMeta.isOpen, toggleInspectPanel],
+  )
+
   const value = useMemo(
     () => ({
       activeWorkspaceId,
@@ -146,6 +185,8 @@ export const WorkspaceCanvasProvider = ({
       bumpWorkspacesRevision,
       requestAddNode,
       registerAddNodeHandler,
+      inspectPanel,
+      registerInspectPanelControls,
     }),
     [
       activeWorkspaceId,
@@ -159,6 +200,8 @@ export const WorkspaceCanvasProvider = ({
       bumpWorkspacesRevision,
       requestAddNode,
       registerAddNodeHandler,
+      inspectPanel,
+      registerInspectPanelControls,
     ],
   )
 

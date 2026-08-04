@@ -222,6 +222,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const {
     setNodeCount,
     registerAddNodeHandler,
+    registerInspectPanelControls,
     setActiveWorkspaceId,
     bumpWorkspacesRevision,
     activeWorkspaceTitle,
@@ -378,15 +379,37 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     allowedKinds?: FlowNodeKind[]
   } | null>(null)
   const [inspectSpiderId, setInspectSpiderId] = useState<string | null>(null)
+  const lastInspectSpiderIdRef = useRef<string | null>(null)
   const canvasAreaRef = useRef<HTMLDivElement>(null)
 
   const openSpiderInspect = useCallback((spiderId: string) => {
+    lastInspectSpiderIdRef.current = spiderId
     setInspectSpiderId(spiderId)
   }, [])
 
   const closeSpiderInspect = useCallback(() => {
     setInspectSpiderId(null)
   }, [])
+
+  const toggleSpiderInspect = useCallback(() => {
+    setInspectSpiderId((current) => {
+      if (current) return null
+      return lastInspectSpiderIdRef.current
+    })
+  }, [])
+
+  useEffect(() => {
+    registerInspectPanelControls({
+      isOpen: Boolean(inspectSpiderId),
+      canOpen: Boolean(lastInspectSpiderIdRef.current),
+      toggle: toggleSpiderInspect,
+    })
+    return () => registerInspectPanelControls(null)
+  }, [
+    inspectSpiderId,
+    registerInspectPanelControls,
+    toggleSpiderInspect,
+  ])
 
   const updateNodeData = useCallback(
     (nodeId: string, updater: (data: FlowNodeData) => FlowNodeData) => {
@@ -2062,8 +2085,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
   return (
     <CompileFlowProvider value={actions}>
-      <div className="absolute inset-0 flex bg-muted/30">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="absolute inset-0 flex overflow-hidden bg-muted/30">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <CompileFlowToolbar
           nodeCount={nodes.length}
           saveState={saveState}
