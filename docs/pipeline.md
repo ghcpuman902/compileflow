@@ -152,7 +152,7 @@ Two families remain greyed for the MVP:
 | Family | Status | Powered by |
 |--------|--------|-----------|
 | **Document** | Active | agent-browser markdown (Stage 1 + Stage 2) |
-| **Collection** | Active | Cursor-agent-generated extractor, vm-sandboxed |
+| **Collection** | Active | Cursor-agent-generated extractor, QuickJS `run` sandbox |
 | **Media** | Coming soon (greyed) | - |
 | **Browser session** | Coming soon (greyed) | - |
 
@@ -192,7 +192,7 @@ Selected URLs
 ```
 
 The generated extractor is produced by an **agent** (not a single Gemini round-trip),
-executed in-process (vm + timeout), and repaired on test failure. Once tests pass, the tool is
+executed in Vercel `run` (hardened QuickJS) by default, and repaired on test failure. Once tests pass, the tool is
 frozen and run deterministically across all supplied URLs (no LLM in the run phase).
 
 ### Agentic build loop (golden passes)
@@ -205,7 +205,7 @@ The discover node's play button triggers the loop:
 2. **Builder agent** — a [Cursor agent](https://cursor.com/docs/sdk/typescript) (`@cursor/sdk`,
    `Agent.create` + `agent.send`, local runtime, model `composer-2.5`) writes a modular
    `run(input)` extractor. Extra context from the discover node is included in the prompt.
-3. **Tester** — the extractor runs in the vm+timeout sandbox against the golden pages.
+3. **Tester** — the extractor runs in QuickJS `run` (or Node `vm` / Sandbox escape hatches) against the golden pages.
 4. **Repair** — on failure, a follow-up `agent.send` keeps full conversation context and
    patches the extractor; loop until golden passes (bounded retries).
 5. **Freeze** — the passing extractor is cached as a `CompiledTool`.

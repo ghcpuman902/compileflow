@@ -77,6 +77,7 @@ export async function POST(request: Request) {
       runId,
       urls,
       concurrency,
+      abortSignal: request.signal,
     });
     const traceSummary = await summarizeTrace(runId);
 

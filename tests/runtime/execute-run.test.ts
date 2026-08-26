@@ -91,6 +91,19 @@ describe("runInQuickJs", () => {
     )
     expect(result.output).toBeUndefined()
     expect(result.error).toBeTruthy()
+    expect(result.errorCode).toBe("RUN_TIMEOUT")
+  })
+
+  it("returns RUN_ABORTED when the abort signal is already aborted", async () => {
+    const abortSignal = AbortSignal.abort()
+    const result = await runInQuickJs(
+      `function run() { return [{ ok: true }]; }`,
+      PAGE,
+      4000,
+      abortSignal
+    )
+    expect(result.output).toBeUndefined()
+    expect(result.errorCode).toBe("RUN_ABORTED")
   })
 
   it("does not leak fetch, require, or process", async () => {

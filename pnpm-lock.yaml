@@ -87,7 +87,7 @@ importers:
         specifier: ^4.11.2
         version: 4.11.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       run:
-        specifier: ^2.0.1
+        specifier: 2.0.1
         version: 2.0.1
       server-only:
         specifier: ^0.0.1

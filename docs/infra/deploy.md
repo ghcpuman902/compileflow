@@ -46,6 +46,7 @@ Set in the Vercel project (Production + Preview as needed):
 | `FACTORY_MODEL` | Node Factory model id | Default `google/gemini-2.5-flash` |
 | `CURSOR_API_KEY` | Legacy Stage 2 only | Optional; omit in prod once factory is default |
 | `EXECUTION_BACKEND` | Extractor isolation | Defaults to `run` (QuickJS). Escape hatches: `local` (Node vm), `sandbox` |
+| `EXTRACTOR_TIMEOUT_MS` | Extractor timeout | Defaults to `4000`. Shared by build tests, spider run, and factory tools |
 | `INSPECT_BACKEND` | Online browser study | Auto-defaults to `sandbox` on Vercel |
 | `CODEGEN_BACKEND` | Stage 2 | `auto` until factory cutover; then `factory` |
 | `AGENT_BROWSER_SNAPSHOT_ID` | Fast Chrome in Sandbox | Create locally (below) |

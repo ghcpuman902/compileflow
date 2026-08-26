@@ -7,6 +7,7 @@
  */
 import { createRunner, RunError, type HostFunctions } from "run"
 import type { RunResult } from "@/lib/build/execute"
+import { EXTRACTOR_TIMEOUT_MS } from "./limits"
 
 const MIB = 1024 * 1024
 
@@ -76,7 +77,8 @@ const hostFunctionsFor = (input: unknown, capturedLogs: string[]): HostFunctions
 export const runInQuickJs = async (
   source: string,
   input: unknown,
-  timeoutMs = 4000
+  timeoutMs = EXTRACTOR_TIMEOUT_MS,
+  abortSignal?: AbortSignal
 ): Promise<RunResult> => {
   const logs: string[] = []
 
@@ -85,6 +87,7 @@ export const runInQuickJs = async (
       source: wrapExtractorForRun(source),
       hostFunctions: hostFunctionsFor(input, logs),
       limits: { timeoutMs },
+      abortSignal,
     })
 
     if (result.status === "interrupted") {
@@ -92,22 +95,27 @@ export const runInQuickJs = async (
         output: undefined,
         logs,
         error: "Extractor interrupted unexpectedly",
+        errorCode: "RUN_INTERRUPTED",
       }
     }
 
     return { output: result.value, logs }
   } catch (err) {
+    const { message, code } = formatRunError(err)
     return {
       output: undefined,
       logs,
-      error: formatRunError(err),
+      error: message,
+      errorCode: code,
     }
   }
 }
 
-const formatRunError = (err: unknown): string => {
+const formatRunError = (err: unknown): { message: string; code?: string } => {
   if (RunError.isInstance(err)) {
-    return err.message
+    return { message: err.message, code: err.code }
   }
-  return err instanceof Error ? err.message : String(err)
+  return {
+    message: err instanceof Error ? err.message : String(err),
+  }
 }

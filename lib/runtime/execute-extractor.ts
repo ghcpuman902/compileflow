@@ -8,6 +8,7 @@
 import { runInProcess, type ExtractorInput, type RunResult } from "@/lib/build/execute"
 import { getExecutionBackend, sandboxCredentialsConfigured } from "./backends"
 import { runInQuickJs } from "./execute-run"
+import { EXTRACTOR_TIMEOUT_MS } from "./limits"
 
 export type { ExtractorInput, RunResult }
 
@@ -163,14 +164,15 @@ function parseSandboxStdout(stdout: string): RunResult {
 export async function runExtractor(
   source: string,
   input: unknown,
-  timeoutMs = 4000
+  timeoutMs = EXTRACTOR_TIMEOUT_MS,
+  abortSignal?: AbortSignal
 ): Promise<RunResult> {
   const backend = getExecutionBackend()
   if (backend === "sandbox") {
     return runInVercelSandbox(source, input, timeoutMs)
   }
   if (backend === "local") {
-    return runInProcess(source, input, timeoutMs)
+    return runInProcess(source, input, timeoutMs, abortSignal)
   }
-  return runInQuickJs(source, input, timeoutMs)
+  return runInQuickJs(source, input, timeoutMs, abortSignal)
 }
