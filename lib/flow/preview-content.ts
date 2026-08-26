@@ -4,6 +4,7 @@ import type {
   SpiderNodeData,
   UrlNodeData,
   CommonNodeData,
+  FormulaNodeData,
 } from "@/lib/flow/canvas-types"
 import type { PreviewMode } from "@/lib/flow/preview-modes"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
@@ -537,6 +538,25 @@ export const resolvePreviewContent = (
 
   if (sourceType === "common") {
     return resolvePreviewFromCommon(data as CommonNodeData, sourceHandle)
+  }
+
+  if (sourceType === "formula") {
+    const formula = data as FormulaNodeData
+    if (formula.lastOutput === undefined) {
+      return {
+        slice: {
+          kind: "text",
+          body:
+            formula.buildStatus === "approved"
+              ? "Play the formula to populate preview."
+              : "Build the formula, then Play it to preview output.",
+        },
+      }
+    }
+    const value = formula.lastOutput
+    if (typeof value === "string") return resolvePreviewFromText(value)
+    if (Array.isArray(value)) return arrayToPreview(value, "formula")
+    return { title: "formula", slice: valueToSlice(value, "formula") }
   }
 
   return {

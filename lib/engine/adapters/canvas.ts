@@ -110,7 +110,7 @@ export const compileCommonSubgraph = (
     const targetNode = nodeById.get(edge.target)
     if (!sourceNode || !targetNode || !isCommonCanvasNode(targetNode)) continue
 
-    const legacyTypes = new Set(["url", "llm", "spider"])
+    const legacyTypes = new Set(["url", "llm", "spider", "formula"])
     if (!sourceNode.type || !legacyTypes.has(sourceNode.type)) continue
 
     const text = resolveNodeOutputText(

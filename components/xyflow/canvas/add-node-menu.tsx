@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   AlignLeft,
   Bot,
+  FunctionSquare,
   Sparkles,
   Table,
   Workflow,
@@ -51,6 +52,14 @@ const LEGACY_ADDABLE: {
     label: "Discover",
     description: "Quick discovery factory — spawns a spider",
     icon: Sparkles,
+    color: "text-violet-600 dark:text-violet-400",
+    accent: "hover:bg-violet-50 dark:hover:bg-violet-950/40",
+  },
+  {
+    id: "formula",
+    label: "Formula",
+    description: "AI writes transform(input) — Play in the browser",
+    icon: FunctionSquare,
     color: "text-violet-600 dark:text-violet-400",
     accent: "hover:bg-violet-50 dark:hover:bg-violet-950/40",
   },
