@@ -11,6 +11,7 @@
  */
 import { cacheGet } from "@/lib/cache/fs-cache"
 import { quickRead } from "@/lib/discovery/agent-browser"
+import { resolveExtractorPageInput } from "@/lib/discovery/page-input"
 import { runExtractor } from "@/lib/runtime"
 import { EXTRACTOR_TIMEOUT_MS } from "@/lib/runtime/limits"
 import { inspectUrl } from "@/lib/discovery/inspect"
@@ -18,7 +19,6 @@ import { traceEvent } from "@/lib/trace/trace"
 import type {
   CompiledTool,
   PageInspection,
-  RawPage,
 } from "@/lib/workflow/content-types"
 
 const PREVIEW_LINES = 15
@@ -27,12 +27,7 @@ export const DEFAULT_RUN_CONCURRENCY = 4
 async function getPageInput(
   page: PageInspection,
 ): Promise<{ html?: string; markdown?: string; url?: string }> {
-  const raw = await cacheGet<RawPage>("raw", page.url)
-  return {
-    html: raw?.body ?? page.snapshot,
-    markdown: page.markdown ?? page.outline,
-    url: page.url,
-  }
+  return resolveExtractorPageInput(page)
 }
 
 export type RunSpiderParams = {

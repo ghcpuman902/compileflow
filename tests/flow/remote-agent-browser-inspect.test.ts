@@ -31,7 +31,7 @@ beforeEach(() => {
     run: vi.fn(),
     close,
   })
-  exec.mockImplementation(async (command: string) => {
+  exec.mockImplementation(async (command: string, options?: { args?: string[] }) => {
     if (command === "open") {
       return {
         ok: true,
@@ -56,6 +56,17 @@ beforeEach(() => {
       }
     }
     if (command === "eval") {
+      const js = String(options?.args?.[0] ?? "")
+      if (js.includes("outerHTML")) {
+        return {
+          ok: true,
+          data: { result: "<html><body>hi</body></html>" },
+          args: [],
+          exitCode: 0,
+          stdout: "",
+          stderr: "",
+        }
+      }
       return {
         ok: true,
         data: { result: { groups: [] } },
@@ -85,11 +96,12 @@ describe("deepInspect via remote-agent-browser", () => {
     )
 
     const commands = exec.mock.calls.map((call) => call[0] as string)
-    expect(commands).toEqual(["open", "wait", "snapshot", "eval"])
+    expect(commands).toEqual(["open", "wait", "snapshot", "eval", "eval"])
     expect(close).toHaveBeenCalledTimes(1)
 
     expect(result.unavailable).toBe(false)
     expect(result.snapshot).toBe("- document")
+    expect(result.html).toBe("<html><body>hi</body></html>")
     expect(result.evalResult).toEqual({ groups: [] })
   })
 

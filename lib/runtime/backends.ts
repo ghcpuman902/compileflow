@@ -41,7 +41,13 @@ export const getCodegenBackend = (): CodegenBackend =>
 /** Page inspect / agent-browser — Sandbox on Vercel by default. */
 export const getInspectBackend = (): InspectBackend => {
   const explicit = process.env.INSPECT_BACKEND?.trim().toLowerCase()
-  if (explicit === "local" || explicit === "sandbox") return explicit
+  if (explicit === "sandbox") {
+    if (sandboxCredentialsConfigured() || onVercel()) return "sandbox"
+    // Leftover .env.local flags must not brick local Discover when OIDC
+    // / Sandbox tokens are missing — fall back to the host CLI.
+    return "local"
+  }
+  if (explicit === "local") return "local"
   return onVercel() ? "sandbox" : "local"
 }
 

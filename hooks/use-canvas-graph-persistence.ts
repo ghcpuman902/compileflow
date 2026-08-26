@@ -7,6 +7,8 @@ import { syncCanvasNodeCounter } from "@/lib/flow/canvas-id"
 import {
   createDebouncedWorkspaceWriter,
   getWorkspace,
+  migrateLegacyDiscoverSample,
+  saveWorkspace,
   type DebouncedWorkspaceWriter,
   type WorkspaceSaveState,
 } from "@/lib/flow/workspace-store"
@@ -60,13 +62,18 @@ export const useCanvasGraphPersistence = ({
     writer.cancel()
 
     void getWorkspace(workspaceId)
-      .then((stored) => {
+      .then(async (stored) => {
         if (cancelled) return
         if (stored) {
-          syncCanvasNodeCounter(stored.nodes.map((node) => node.id))
-          setNodes(stored.nodes)
-          setEdges(stored.edges)
-          onHydratedRef.current?.(stored.viewport)
+          const migrated = migrateLegacyDiscoverSample(stored)
+          if (migrated !== stored) {
+            await saveWorkspace(migrated)
+          }
+          if (cancelled) return
+          syncCanvasNodeCounter(migrated.nodes.map((node) => node.id))
+          setNodes(migrated.nodes)
+          setEdges(migrated.edges)
+          onHydratedRef.current?.(migrated.viewport)
         } else {
           setNodes([])
           setEdges([])

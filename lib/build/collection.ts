@@ -25,6 +25,8 @@ import {
 import { traceEvent } from "@/lib/trace/trace"
 import { serializeCollection } from "@/lib/workflow/serialize-records"
 import { NODE_RUN_CONTRACT } from "@/lib/factory/node-contract"
+import { resolveExtractorPageInput } from "@/lib/discovery/page-input"
+import { looksLikeHtmlMarkup } from "@/lib/discovery/page-html"
 import type {
   BuildArtifact,
   CollectionFormat,
@@ -146,19 +148,20 @@ async function getPageInput(
   page: PageInspection,
   opts: { trace?: { runId: string } } = {}
 ): Promise<ExtractorInput> {
-  const raw = await cacheGet<RawPage>("raw", page.url)
-  if (raw && opts.trace) {
-    await traceEvent({
-      runId: opts.trace.runId,
-      stage: "stage2",
-      phase: "run",
-      kind: "cache-hit",
-      payload: { ns: "raw", url: page.url },
-    })
+  const input = await resolveExtractorPageInput(page)
+  if (opts.trace) {
+    const raw = await cacheGet<RawPage>("raw", page.url)
+    if (raw) {
+      await traceEvent({
+        runId: opts.trace.runId,
+        stage: "stage2",
+        phase: "run",
+        kind: "cache-hit",
+        payload: { ns: "raw", url: page.url },
+      })
+    }
   }
-  const html = raw?.body ?? page.snapshot
-  const markdown = page.markdown ?? page.outline
-  return { html, markdown, url: page.url }
+  return input
 }
 
 function truncate(text: string | undefined, limit = PROMPT_CONTENT_LIMIT): string {
@@ -167,23 +170,18 @@ function truncate(text: string | undefined, limit = PROMPT_CONTENT_LIMIT): strin
 }
 
 /**
- * Prefer cleaner markdown for listing grids; for per-URL detail pages prefer
- * the agent-browser a11y/HTML snapshot (richer labeled structure).
+ * Prefer rendered HTML when we actually have markup; otherwise markdown.
  */
 function pickPromptContent(
   input: ExtractorInput,
-  mode: CollectionMode = "listing",
+  _mode: CollectionMode = "listing",
 ): {
   text: string
   source: "Markdown" | "HTML"
 } {
   const md = input.markdown?.trim()
   const html = input.html?.trim()
-  if (mode === "per-url") {
-    if (html) return { text: html, source: "HTML" }
-    if (md) return { text: md, source: "Markdown" }
-    return { text: "", source: "HTML" }
-  }
+  if (looksLikeHtmlMarkup(html)) return { text: html!, source: "HTML" }
   if (md) return { text: md, source: "Markdown" }
   if (html) return { text: html, source: "HTML" }
   return { text: "", source: "Markdown" }
@@ -242,7 +240,8 @@ Content targeting (critical — one detail page per URL):
 - Extract rich fields from the page content (title, category, address, what3words, description, images, etc.).
 - FORBIDDEN: emitting records whose only meaningful fields are title + url/link derived from the input URL list.
 - The page URL may be copied into an optional "url" field, but it must NEVER be the primary extracted data.
-- Prefer the agent-browser a11y/HTML snapshot (input.html) when present — it preserves labels like address, category, what3words.
+- Prefer html when it contains markup; fall back to markdown.
+- input.html is rendered DOM HTML, not an accessibility tree.
 - IGNORE navigation, footers, cookie banners, ads, and related/suggested cards on the same page.
 `
 
@@ -366,7 +365,7 @@ function extractorPrompt(
     mode === "per-url"
       ? `
 Mode: ONE RECORD PER DETAIL PAGE
-- run(input) is called once per URL with that page's html/markdown (agent-browser a11y snapshot preferred in html).
+- run(input) is called once per URL with that page's html/markdown (html is rendered markup).
 - Return usually a single record for THIS page's body fields.
 - NEVER invent a collection by pairing titles with URLs from a list — you only see one page.
 `

@@ -10,6 +10,8 @@ import {
   type FlowPresetId,
 } from "@/lib/flow/flow-presets"
 import { STARTER_WORKSPACE_IDS } from "@/lib/flow/starter-templates"
+import { IANVISITS_CALENDAR_URL } from "@/lib/flow/starter-samples"
+import type { UrlNodeData } from "@/lib/flow/canvas-types"
 
 export const WORKSPACE_DB_NAME = "compileflow"
 export const WORKSPACE_DB_VERSION = 1
@@ -100,6 +102,30 @@ const sortWorkspaces = (records: WorkspaceRecord[]): WorkspaceMeta[] =>
   records
     .map(toMeta)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+
+/**
+ * Existing Discover starters still hold the old Open House listing URLs.
+ * Rewrite those URL nodes to Ian Visits so local IndexedDB matches the
+ * current default preset without wiping custom graphs.
+ */
+export const migrateLegacyDiscoverSample = (
+  record: WorkspaceRecord,
+): WorkspaceRecord => {
+  if (record.starterTemplateId !== "discover") return record
+  let changed = false
+  const nodes = record.nodes.map((node) => {
+    if (node.type !== "url") return node
+    const url = (node.data as UrlNodeData).url ?? ""
+    if (!url.includes("programme.openhouse.org.uk/listings")) return node
+    changed = true
+    return {
+      ...node,
+      data: { kind: "url", url: IANVISITS_CALENDAR_URL } satisfies UrlNodeData,
+    }
+  })
+  if (!changed) return record
+  return { ...record, nodes, updatedAt: new Date().toISOString() }
+}
 
 export const seedStarterWorkspaces = async (
   ownerKey: string,

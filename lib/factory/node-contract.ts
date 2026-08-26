@@ -9,7 +9,7 @@ export const NODE_RUN_CONTRACT = `
 TOOL DEFINITION — generated extractor node
 
 Signature:
-  function run(input: { html?: string; markdown?: string }): Array<Record<string, unknown>>
+  function run(input: { html?: string; markdown?: string; url?: string }): Array<Record<string, unknown>>
   // or: const run = (input) => ...
   // or: module.exports = run / module.exports = { run }
 
@@ -21,6 +21,9 @@ Rules:
   5. Return an array of plain JSON-serialisable records (use [] if none).
   6. Prefer resilient selectors (itemprop, role, semantic patterns) over brittle class soup.
   7. Tolerate missing optional fields; do not throw on partial rows when possible.
+  8. input.html is rendered page HTML (tags like <h3>, <a href>). It is NEVER an
+     accessibility tree. input.markdown is a markdown extraction of the same page.
+     Prefer html when it contains markup; fall back to markdown.
 `.trim()
 
 export type NodeRunInput = {

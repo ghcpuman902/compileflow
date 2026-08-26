@@ -99,6 +99,8 @@ export async function quickRead(url: string): Promise<QuickReadResult> {
 
 export type DeepInspectResult = {
   snapshot?: string
+  /** Rendered `documentElement.outerHTML` when Chrome can provide it. */
+  html?: string
   evalResult?: unknown
   /** True when Chrome could not be driven; caller should fall back to quickRead. */
   unavailable: boolean
@@ -148,7 +150,19 @@ export async function deepInspect(
       })
       const evalResult = evalRes.ok ? evalRes.data?.result : undefined
 
-      return { snapshot, evalResult, unavailable: false }
+      const htmlRes = await browser
+        .exec<{ result?: unknown }>("eval", {
+          args: [
+            "document.documentElement ? document.documentElement.outerHTML : (document.body ? document.body.outerHTML : '')",
+          ],
+          output: "json",
+          timeoutMs: DEEP_TIMEOUT_MS,
+        })
+        .catch(() => null)
+      const htmlRaw = htmlRes?.ok ? htmlRes.data?.result : undefined
+      const html = typeof htmlRaw === "string" && htmlRaw.length > 0 ? htmlRaw : undefined
+
+      return { snapshot, html, evalResult, unavailable: false }
     })
   } catch {
     // Chrome unavailable / timeout / crash — degrade gracefully to quickRead only.

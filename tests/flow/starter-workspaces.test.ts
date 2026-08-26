@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import { buildFlowPreset, FLOW_PRESETS } from "@/lib/flow/flow-presets"
-import {
-  OPEN_HOUSE_LISTING_URLS,
-  STARTER_SAMPLE_CONTENT,
-} from "@/lib/flow/starter-samples"
+import { STARTER_SAMPLE_CONTENT } from "@/lib/flow/starter-samples"
 import { STARTER_WORKSPACE_IDS } from "@/lib/flow/starter-templates"
+import { migrateLegacyDiscoverSample } from "@/lib/flow/workspace-store"
 
 const textNodeContent = (nodes: ReturnType<typeof buildFlowPreset>["nodes"]) => {
   const text = nodes.find((node) => node.type === "url")
@@ -33,8 +31,7 @@ describe("starter workspace graphs", () => {
 
     const discover = buildFlowPreset("discover", { x: 0, y: 0 })
     const urls = textNodeContent(discover.nodes).split("\n")
-    expect(urls).toHaveLength(OPEN_HOUSE_LISTING_URLS.length)
-    expect(urls.every((url) => url.includes("/listings/"))).toBe(true)
+    expect(urls).toEqual(["https://www.ianvisits.co.uk/calendar/"])
 
     const askLlm = buildFlowPreset("ask-llm", { x: 0, y: 0 })
     const llm = askLlm.nodes.find((node) => node.type === "llm")
@@ -42,5 +39,33 @@ describe("starter workspace graphs", () => {
 
     const textPreview = buildFlowPreset("text-preview", { x: 0, y: 0 })
     expect(textNodeContent(textPreview.nodes).trim().startsWith("[")).toBe(true)
+  })
+})
+
+describe("migrateLegacyDiscoverSample", () => {
+  it("rewrites Open House listing URLs on the Discover starter", () => {
+    const graph = buildFlowPreset("discover", { x: 0, y: 0 })
+    const record = {
+      id: "starter-discover",
+      title: "Discover pages",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      starterTemplateId: "discover" as const,
+      nodes: graph.nodes.map((node) =>
+        node.type === "url"
+          ? {
+              ...node,
+              data: {
+                kind: "url" as const,
+                url: "https://programme.openhouse.org.uk/listings/13867",
+              },
+            }
+          : node,
+      ),
+      edges: graph.edges,
+    }
+    const migrated = migrateLegacyDiscoverSample(record)
+    expect(textNodeContent(migrated.nodes)).toBe(
+      "https://www.ianvisits.co.uk/calendar/",
+    )
   })
 })

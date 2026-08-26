@@ -1,6 +1,10 @@
 import type { FlowPresetId } from "@/lib/flow/flow-presets"
 
-/** Open House London listings — same page shape, ideal for discover/collection. */
+/** Ian Visits London calendar — default Discover seed (listing page). */
+export const IANVISITS_CALENDAR_URL =
+  "https://www.ianvisits.co.uk/calendar/" as const
+
+/** Open House London listings — same page shape, used by other starters. */
 export const OPEN_HOUSE_LISTING_URLS = [
   "https://programme.openhouse.org.uk/listings/13867",
   "https://programme.openhouse.org.uk/listings/13864",
@@ -67,7 +71,7 @@ export type StarterSampleContent = {
 export const STARTER_SAMPLE_CONTENT: Record<FlowPresetId, StarterSampleContent> =
   {
     discover: {
-      text: OPEN_HOUSE_LISTING_URLS.join("\n"),
+      text: IANVISITS_CALENDAR_URL,
     },
     "text-preview": {
       text: OPEN_HOUSE_EVENTS_JSON,

@@ -13,6 +13,7 @@ import type {
 
 import { deepInspect, quickRead } from "./agent-browser";
 import { EXTRACTOR_JS } from "./extractor-js";
+import { fetchPageHtml, looksLikeHtmlMarkup } from "./page-html";
 
 const SCHEMA_TYPE_NAMES: Record<string, string> = {
   Event: "event",
@@ -185,8 +186,8 @@ function buildInspectionFromSignals(
   const raw: RawPage = {
     url,
     hash: hashKey(url),
-    contentType: "text/html",
-    body: html || markdown,
+    contentType: looksLikeHtmlMarkup(html) ? "text/html" : "text/markdown",
+    body: looksLikeHtmlMarkup(html) ? html : markdown,
     fetchedAt: inspection.fetchedAt,
   };
 
@@ -223,14 +224,18 @@ export async function inspectUrl(
 
       let evalPayload: Record<string, unknown> = {};
       let snapshot: string | undefined;
-      let html = markdown;
+      let html: string | undefined;
 
       if (!deep.unavailable) {
         evalPayload = parseEvalPayload(deep.evalResult);
         snapshot = deep.snapshot;
-        html = snapshot || markdown;
+        html = looksLikeHtmlMarkup(deep.html) ? deep.html : undefined;
       } else {
         evalPayload = markdownSignals(markdown);
+      }
+
+      if (!html) {
+        html = await fetchPageHtml(url);
       }
 
       const { inspection, raw } = buildInspectionFromSignals(
@@ -239,7 +244,7 @@ export async function inspectUrl(
         read.outline,
         evalPayload,
         snapshot,
-        html
+        html ?? markdown
       );
 
       if (!inspection.documentSignals.title && read.title) {

@@ -89,6 +89,11 @@ import { consumeNdjsonStream } from "@/lib/flow/consume-ndjson-stream"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
 import { makeCanvasNodeId } from "@/lib/flow/canvas-id"
 import {
+  buildCanvasAgentSnapshot,
+  canvasAgentSnapshotToYaml,
+  type CompileFlowAgentApi,
+} from "@/lib/flow/canvas-agent-snapshot"
+import {
   createCanvasHistory,
   pushSnapshot,
   redoCanvasHistory,
@@ -2127,6 +2132,65 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       updateNodeData,
     ],
   )
+
+  useEffect(() => {
+    const findFactoryId = () =>
+      nodesRef.current.find((node) => node.type === "discover-factory")?.id
+
+    const api: CompileFlowAgentApi = {
+      snapshot: () =>
+        buildCanvasAgentSnapshot({
+          workspace: { id: workspaceId, title: activeWorkspaceTitle },
+          nodes: nodesRef.current,
+          edges: edgesRef.current,
+        }),
+      yaml: () => canvasAgentSnapshotToYaml(api.snapshot()),
+      json: () => api.snapshot(),
+      playDiscover: () => {
+        const factoryId = findFactoryId()
+        if (!factoryId) return { ok: false, error: "no discover-factory node" }
+        runDiscoverFactory(factoryId)
+        return { ok: true, factoryId }
+      },
+      confirmDiscover: () => {
+        const factoryId = findFactoryId()
+        if (!factoryId) return { ok: false, error: "no discover-factory node" }
+        confirmDiscoverOutput(factoryId)
+        return { ok: true, factoryId }
+      },
+      stopDiscover: () => {
+        const factoryId = findFactoryId()
+        if (!factoryId) return { ok: false, error: "no discover-factory node" }
+        stopDiscoverFactory(factoryId)
+        return { ok: true, factoryId }
+      },
+      runSpider: () => {
+        const spider = nodesRef.current.find((node) => node.type === "spider")
+        if (!spider) return { ok: false, error: "no spider node" }
+        runSpider(spider.id)
+        return { ok: true, spiderId: spider.id }
+      },
+      setUrlText: (text: string) => {
+        const urlNode = nodesRef.current.find((node) => node.type === "url")
+        if (!urlNode) return { ok: false, error: "no url node" }
+        updateNodeData(urlNode.id, () => ({ kind: "url", url: text }))
+        return { ok: true, nodeId: urlNode.id }
+      },
+    }
+
+    window.__compileflow = api
+    return () => {
+      if (window.__compileflow === api) delete window.__compileflow
+    }
+  }, [
+    activeWorkspaceTitle,
+    confirmDiscoverOutput,
+    runDiscoverFactory,
+    runSpider,
+    stopDiscoverFactory,
+    updateNodeData,
+    workspaceId,
+  ])
 
   return (
     <CompileFlowProvider value={actions}>

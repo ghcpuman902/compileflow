@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/cache/fs-cache", () => ({
   cacheGet: vi.fn(),
+  cacheSet: vi.fn().mockResolvedValue(undefined),
+  hashKey: (value: string) => `hash-${value.length}`,
 }))
 vi.mock("@/lib/discovery/agent-browser", () => ({
   quickRead: vi.fn().mockResolvedValue({ textLength: 0 }),
@@ -28,7 +30,7 @@ const mockRunExtractor = vi.mocked(runExtractor)
 const TOOL = { source: "return input" }
 
 const pageFor = (url: string) =>
-  ({ url, markdown: "# page", snapshot: "<html/>" }) as never
+  ({ url, markdown: "# page", snapshot: "<html><body>hello world</body></html>" }) as never
 
 beforeEach(() => {
   vi.clearAllMocks()
