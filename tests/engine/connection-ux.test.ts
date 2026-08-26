@@ -58,6 +58,7 @@ describe("connection candidates", () => {
     expect(kinds).toContain("split-lines")
     expect(kinds).toContain("normalize-text")
     expect(kinds).toContain("preview")
+    expect(kinds).toContain("formula")
     expect(kinds).not.toContain("text-input")
 
     const split = candidates.find((c) => c.engineKind === "split-lines")

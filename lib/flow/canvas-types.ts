@@ -13,6 +13,7 @@ export type FlowNodeKind =
   | "preview"
   | "llm"
   | "common"
+  | "formula"
 
 export type ActivityStepStatus = "pending" | "running" | "complete" | "error"
 
@@ -174,6 +175,49 @@ export type LlmNodeData = {
   streaming?: boolean
 }
 
+/** Build/test status of a formula's frozen transform. */
+export type FormulaBuildStatus =
+  | "unbuilt"
+  | "building"
+  | "approved"
+  | "failed"
+
+export type FormulaBuildProgress = {
+  step: string
+  detail?: string
+  history: Array<{ step: string; detail?: string; at: number }>
+}
+
+export type FormulaTestResult = {
+  ok: boolean
+  outputPreview?: string
+  logs: string[]
+  error?: string
+}
+
+/**
+ * Factory-born pure transform. Play runs `transform(input)` in a Web Worker
+ * with zero server calls after freeze.
+ */
+export type FormulaNodeData = {
+  kind: "formula"
+  intent: string
+  buildStatus: FormulaBuildStatus
+  buildProgress?: FormulaBuildProgress
+  toolSource?: string
+  lastError?: string
+  lastOutput?: unknown
+  lastTest?: FormulaTestResult
+  runState?: "idle" | "running" | "done" | "error"
+}
+
+export const makeFormulaNodeData = (): FormulaNodeData => ({
+  kind: "formula",
+  intent: "",
+  buildStatus: "unbuilt",
+  runState: "idle",
+})
+
 /** Deterministic typed transform from the engine node registry. */
 export type CommonNodeData = {
   kind: "common"
@@ -195,6 +239,7 @@ export type FlowNodeData =
   | PreviewNodeData
   | LlmNodeData
   | CommonNodeData
+  | FormulaNodeData
 
 export const NODE_DEFAULT_SIZE: Record<
   FlowNodeKind,
@@ -206,6 +251,7 @@ export const NODE_DEFAULT_SIZE: Record<
   preview: { width: 360, height: 320 },
   llm: { width: 280, height: 240 },
   common: { width: 280, height: 200 },
+  formula: { width: 300, height: 240 },
 }
 
 export const FACTORY_EXPANDED_HEIGHT = 420

@@ -4,6 +4,7 @@ import type {
   SpiderNodeData,
   UrlNodeData,
   CommonNodeData,
+  FormulaNodeData,
 } from "@/lib/flow/canvas-types"
 import {
   type CollectionFormat,
@@ -129,6 +130,19 @@ export const resolveNodeOutputText = (
     return common.lastRunSummary ?? ""
   }
 
+  if (sourceType === "formula") {
+    const output = (data as FormulaNodeData).lastOutput
+    if (typeof output === "string") return output
+    if (output !== undefined) {
+      try {
+        return JSON.stringify(output, null, 2)
+      } catch {
+        return String(output)
+      }
+    }
+    return ""
+  }
+
   const preview = (data as { preview?: unknown }).preview
   if (typeof preview === "string" && preview.trim()) return preview
 
@@ -137,4 +151,47 @@ export const resolveNodeOutputText = (
   } catch {
     return String(data)
   }
+}
+
+/**
+ * Structured projection of an upstream node's output for Formula input.
+ * Prefers raw values (records, lastOutputs) over stringified previews.
+ */
+export const resolveNodeOutputValue = (
+  sourceType: string | null | undefined,
+  data: FlowNodeData | null | undefined,
+  sourceHandle?: string | null,
+): unknown => {
+  if (!data) return null
+
+  if (sourceType === "url") {
+    return String((data as UrlNodeData).url ?? "")
+  }
+
+  if (sourceType === "spider") {
+    const records = resolveSpiderRecords(data as SpiderNodeData)
+    if (records) return records
+    return resolveSpiderOutputText(data as SpiderNodeData, sourceHandle)
+  }
+
+  if (sourceType === "llm") {
+    return String((data as LlmNodeData).preview ?? "")
+  }
+
+  if (sourceType === "common") {
+    const common = data as CommonNodeData
+    if (common.lastOutputs) {
+      const handle = sourceHandle ?? Object.keys(common.lastOutputs)[0]
+      if (handle && handle in common.lastOutputs) {
+        return common.lastOutputs[handle]
+      }
+    }
+    return null
+  }
+
+  if (sourceType === "formula") {
+    return (data as FormulaNodeData).lastOutput ?? null
+  }
+
+  return resolveNodeOutputText(sourceType, data, sourceHandle)
 }

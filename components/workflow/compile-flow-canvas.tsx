@@ -55,6 +55,8 @@ import {
   type UrlNodeData,
   type LlmNodeData,
   type CommonNodeData,
+  type FormulaNodeData,
+  makeFormulaNodeData,
 } from "@/lib/flow/canvas-types"
 import {
   buildDiscoverSteps,
@@ -118,6 +120,7 @@ import {
   spiderOutputHandleId,
 } from "@/lib/workflow/spider-output"
 import { SpiderInspectPanel } from "@/components/workflow/spider-inspect-panel"
+import { FormulaInspectPanel } from "@/components/workflow/formula-inspect-panel"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 const DEFAULT_RUN_CONCURRENCY = 4
@@ -205,6 +208,14 @@ const makeFlowNode = (
         style: { width, height },
       }
     }
+    case "formula":
+      return {
+        id,
+        type: "formula",
+        position,
+        data: makeFormulaNodeData(),
+        style: { width, height },
+      }
     default:
       return makeTextNode(position)
   }
@@ -378,14 +389,25 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
     allowedKinds?: FlowNodeKind[]
   } | null>(null)
   const [inspectSpiderId, setInspectSpiderId] = useState<string | null>(null)
+  const [inspectFormulaId, setInspectFormulaId] = useState<string | null>(null)
   const canvasAreaRef = useRef<HTMLDivElement>(null)
 
   const openSpiderInspect = useCallback((spiderId: string) => {
+    setInspectFormulaId(null)
     setInspectSpiderId(spiderId)
   }, [])
 
   const closeSpiderInspect = useCallback(() => {
     setInspectSpiderId(null)
+  }, [])
+
+  const openFormulaInspect = useCallback((formulaId: string) => {
+    setInspectSpiderId(null)
+    setInspectFormulaId(formulaId)
+  }, [])
+
+  const closeFormulaInspect = useCallback(() => {
+    setInspectFormulaId(null)
   }, [])
 
   const updateNodeData = useCallback(
@@ -2040,18 +2062,24 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       openSpiderInspect,
       closeSpiderInspect,
       inspectSpiderId,
+      openFormulaInspect,
+      closeFormulaInspect,
+      inspectFormulaId,
       getPreviewSourceId,
       getNodeData,
       getNodeType,
     }),
     [
+      closeFormulaInspect,
       closeSpiderInspect,
       confirmDiscoverOutput,
       getNodeData,
       getNodeType,
       getPreviewSourceId,
+      inspectFormulaId,
       inspectSpiderId,
       materializeSpider,
+      openFormulaInspect,
       openSpiderInspect,
       runDiscoverFactory,
       runSpider,
@@ -2167,6 +2195,18 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
                 | undefined) ?? null
             }
             onClose={closeSpiderInspect}
+          />
+        ) : null}
+
+        {inspectFormulaId ? (
+          <FormulaInspectPanel
+            formulaId={inspectFormulaId}
+            formula={
+              (nodes.find((node) => node.id === inspectFormulaId)?.data as
+                | FormulaNodeData
+                | undefined) ?? null
+            }
+            onClose={closeFormulaInspect}
           />
         ) : null}
       </div>
