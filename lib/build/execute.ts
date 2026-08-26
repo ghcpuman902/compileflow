@@ -7,6 +7,7 @@
  * no network, no process) and a hard timeout.
  */
 import vm from "vm"
+import { EXTRACTOR_TIMEOUT_MS } from "@/lib/runtime/limits"
 
 export type ExtractorInput = { html?: string; markdown?: string }
 
@@ -14,6 +15,8 @@ export type RunResult = {
   output: unknown
   logs: string[]
   error?: string
+  /** Stable machine-readable code from Vercel `run` (`RUN_TIMEOUT`, …). */
+  errorCode?: string
 }
 
 /**
@@ -54,7 +57,8 @@ ${source}
 export async function runInProcess(
   source: string,
   input: unknown,
-  timeoutMs = 4000
+  timeoutMs = EXTRACTOR_TIMEOUT_MS,
+  abortSignal?: AbortSignal
 ): Promise<RunResult> {
   const logs: string[] = []
 
@@ -100,6 +104,17 @@ export async function runInProcess(
   sandbox.setInterval = undefined
   // The input the extractor receives, exposed inside the sandbox.
   sandbox.__input = input
+
+  if (abortSignal?.aborted) {
+    return {
+      output: undefined,
+      logs,
+      error: abortSignal.reason instanceof Error
+        ? abortSignal.reason.message
+        : "Extractor aborted",
+      errorCode: "RUN_ABORTED",
+    }
+  }
 
   try {
     // Define `run` AND invoke it within one script so `timeout` bounds the

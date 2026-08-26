@@ -9,6 +9,7 @@ import {
 } from "./backends"
 
 export type CapabilityId =
+  | "extractor.run-sdk"
   | "extractor.local-vm"
   | "extractor.vercel-sandbox"
   | "codegen.cursor"
@@ -21,7 +22,7 @@ export type CapabilityId =
 export type Capability = {
   id: CapabilityId
   available: boolean
-  locus: "process" | "host-cli" | "vercel-sandbox" | "factory-agent" | "external-api"
+  locus: "process" | "host-cli" | "vercel-sandbox" | "factory-agent" | "external-api" | "run-sdk"
   note?: string
 }
 
@@ -36,6 +37,12 @@ export const listCapabilities = (): Capability[] => {
   )
 
   return [
+    {
+      id: "extractor.run-sdk",
+      available: execution === "run",
+      locus: "run-sdk",
+      note: "Hardened QuickJS via Vercel `run`. Default extractor backend.",
+    },
     {
       id: "extractor.local-vm",
       available: execution === "local",

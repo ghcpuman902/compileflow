@@ -88,6 +88,37 @@ const LEGACY_EDGES: AllowedEdge[] = [
     targetType: "preview",
     targetHandle: "in",
   },
+  {
+    sourceType: "url",
+    sourceHandle: "out",
+    targetType: "formula",
+    targetHandle: "in",
+  },
+  {
+    sourceType: "llm",
+    sourceHandle: "out",
+    targetType: "formula",
+    targetHandle: "in",
+  },
+  {
+    sourceType: "formula",
+    sourceHandle: "out",
+    targetType: "formula",
+    targetHandle: "in",
+  },
+  {
+    sourceType: "formula",
+    sourceHandle: "out",
+    targetType: "preview",
+    targetHandle: "in",
+  },
+  {
+    sourceType: "formula",
+    sourceHandle: "out",
+    targetType: "llm",
+    targetHandle: "in",
+  },
+  ...spiderToTarget("formula"),
 ]
 
 const TEXT_SOCKET: SocketType = socketType("text")
@@ -156,6 +187,7 @@ export const resolvePortType = (
   if (direction === "output") {
     if (node.type === "url" && handle === "out") return TEXT_SOCKET
     if (node.type === "llm" && handle === "out") return TEXT_SOCKET
+    if (node.type === "formula" && handle === "out") return TEXT_SOCKET
     if (node.type === "spider") return TEXT_SOCKET
   }
   if (direction === "input") {
@@ -163,7 +195,8 @@ export const resolvePortType = (
       (node.type === "preview" ||
         node.type === "llm" ||
         node.type === "discover-factory" ||
-        node.type === "spider") &&
+        node.type === "spider" ||
+        node.type === "formula") &&
       handle === "in"
     ) {
       return TEXT_SOCKET
@@ -213,6 +246,11 @@ export const isAllowedConnection = (
   if (source.type === "common" && target.type === "preview") {
     const from = resolvePortType(source, sourceHandle, "output")
     return canConnectToPreview(from, true)
+  }
+
+  if (target.type === "formula") {
+    const from = resolvePortType(source, sourceHandle, "output")
+    return Boolean(from)
   }
 
   if (source.type === "common" && target.type === "common") {
@@ -322,13 +360,17 @@ export const getCompatibleTargetCandidates = (
           ? "Preview"
           : rule.targetType === "llm"
             ? "LLM (Gemini)"
-            : "Discover",
+            : rule.targetType === "formula"
+              ? "Formula"
+              : "Discover",
       description:
         rule.targetType === "preview"
           ? "Inspect structured output"
           : rule.targetType === "llm"
             ? "Prompt Gemini with this text"
-            : "Quick discovery factory",
+            : rule.targetType === "formula"
+              ? "AI-written transform — Play in the browser"
+              : "Quick discovery factory",
       newNodeHandle: rule.targetHandle,
       wireDirection: "into-new",
     })
@@ -356,6 +398,14 @@ export const getCompatibleTargetCandidates = (
         wireDirection: "into-new",
       })
     }
+    push({
+      id: "legacy:formula",
+      canvasKind: "formula",
+      label: "Formula",
+      description: "AI-written transform — Play in the browser",
+      newNodeHandle: "in",
+      wireDirection: "into-new",
+    })
   }
 
   // Common engine kinds that can receive this socket
@@ -428,6 +478,14 @@ export const getCompatibleSourceCandidates = (
       canvasKind: "llm",
       label: "LLM (Gemini)",
       description: "Transform text using a prompt and Gemini",
+      newNodeHandle: "out",
+      wireDirection: "from-new",
+    })
+    push({
+      id: "legacy:formula",
+      canvasKind: "formula",
+      label: "Formula",
+      description: "AI-written transform — Play in the browser",
       newNodeHandle: "out",
       wireDirection: "from-new",
     })

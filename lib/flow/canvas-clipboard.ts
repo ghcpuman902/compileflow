@@ -66,6 +66,14 @@ export const sanitizeNodeDataForCopy = (data: FlowNodeData): FlowNodeData => {
         run: undefined,
         runError: undefined,
       }
+    case "formula":
+      return {
+        ...data,
+        runState: "idle",
+        lastOutput: undefined,
+        lastError: undefined,
+        buildProgress: undefined,
+      }
     default:
       return { ...data }
   }

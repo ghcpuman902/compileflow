@@ -26,7 +26,7 @@ export type AddNodeRequest = {
 
 export type InspectPanelControls = {
   isOpen: boolean
-  /** True when a spider was inspected this session and can be re-opened. */
+  /** True when a spider or formula was inspected this session and can be re-opened. */
   canOpen: boolean
   toggle: () => void
 }
@@ -45,7 +45,7 @@ type WorkspaceCanvasContextValue = {
   bumpWorkspacesRevision: () => void
   requestAddNode: (request?: AddNodeRequest) => void
   registerAddNodeHandler: (handler: ((request?: AddNodeRequest) => void) | null) => void
-  /** Right-side spider inspect panel (registered by the canvas). */
+  /** Right-side inspect panel (registered by the canvas). */
   inspectPanel: InspectPanelControls
   registerInspectPanelControls: (controls: InspectPanelControls | null) => void
 }

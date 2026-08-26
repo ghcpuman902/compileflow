@@ -32,15 +32,17 @@ Core pipeline robustness and editor ergonomics beyond MVP:
 ## Now (Phase 1 — remaining online MVP)
 
 - [ ] Cut `/api/build` over to Node Factory (`lib/factory`) with streamed tool progress
-- [ ] `EXECUTION_BACKEND=sandbox` / `INSPECT_BACKEND=sandbox` soak tests on Vercel
+- [x] Default extractor isolation to Vercel `run` (QuickJS); keep `local` / `sandbox` as escape hatches
 - [x] Deep Chrome inspect via `remote-agent-browser` (replaces DIY `AGENT_BROWSER_SNAPSHOT_ID`)
+- [ ] `INSPECT_BACKEND=sandbox` soak tests on Vercel
 - [ ] Move `.cache/` off ephemeral serverless FS (Blob / DB)
 - [ ] Feature-flag host Chrome + Cursor on Vercel (they will not work as-is)
 - [ ] Choose a LICENSE for the public repo
 
 ## Next
 
-- [ ] Holdout judge UX on canvas; show criteria + repair traces
+- [ ] Holdout judge UX on canvas; show criteria + repair traces — see graph-engineering notes in [infra/node-factory.md](./infra/node-factory.md) for a fan-out + multi-lens verifier shape for this
+- [ ] Fan out `study_page` (golden set) and holdout runs in the factory agent instead of walking them one tool call at a time — same pattern `discoverUrls` already uses for Stage 1 ([infra/node-factory.md](./infra/node-factory.md))
 - [ ] HAR / network study tool beside `study_page`
 - [ ] Durable cloud workflow store (beyond IndexedDB for multi-device)
 - [ ] Point hackathon snapshot README at this repo
@@ -48,7 +50,10 @@ Core pipeline robustness and editor ergonomics beyond MVP:
 ## Later
 
 - [ ] Auth (Sign in with Vercel / Clerk) before companion pairing
-- [ ] Native companion: local `agent-browser`, ffmpeg, ImageMagick, GPU
+- [ ] Local companion MVP — see [infra/companion.md](./infra/companion.md) (design only until that stage)
+  - Daemon first (LAN/localhost + key pairing + harness); Tauri shell optional for tray/approvals
+  - One local capability first (e.g. `agent-browser`), then ffmpeg / ImageMagick / GPU
+  - **Not** Nano (in-browser WASM) or vercel-labs/native for the sidecar
 - [ ] Media + browser-session node families
 - [ ] Scheduling, marketplace, full ClickHouse analytics UI
 - [ ] Auto re-compile when page structure drifts

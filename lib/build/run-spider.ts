@@ -12,6 +12,7 @@
 import { cacheGet } from "@/lib/cache/fs-cache"
 import { quickRead } from "@/lib/discovery/agent-browser"
 import { runExtractor } from "@/lib/runtime"
+import { EXTRACTOR_TIMEOUT_MS } from "@/lib/runtime/limits"
 import { inspectUrl } from "@/lib/discovery/inspect"
 import { traceEvent } from "@/lib/trace/trace"
 import type {
@@ -20,7 +21,6 @@ import type {
   RawPage,
 } from "@/lib/workflow/content-types"
 
-const TIMEOUT_MS = 4000
 const PREVIEW_LINES = 15
 export const DEFAULT_RUN_CONCURRENCY = 4
 
@@ -40,6 +40,7 @@ export type RunSpiderParams = {
   urls: string[]
   /** Parallel inspect+extract workers (not a URL cap). */
   concurrency?: number
+  abortSignal?: AbortSignal
 }
 
 export type SpiderRunFailure = {
@@ -86,7 +87,7 @@ type UrlOutcome =
   | { ok: true; url: string; records: unknown[] }
   | { ok: false; url: string; error: string }
 
-/** Inspect each URL (LLM-free) and run the frozen extractor in the vm sandbox. */
+/** Inspect each URL (LLM-free) and run the frozen extractor in QuickJS `run`. */
 export async function runSpiderAcrossUrls(
   params: RunSpiderParams,
 ): Promise<RunSpiderResult> {
@@ -95,6 +96,7 @@ export async function runSpiderAcrossUrls(
     1,
     Math.min(16, params.concurrency ?? DEFAULT_RUN_CONCURRENCY),
   )
+  const abortSignal = params.abortSignal
 
   const tool = await cacheGet<CompiledTool>("tools", `tool_${params.runId}`)
   if (!tool) {
@@ -102,6 +104,7 @@ export async function runSpiderAcrossUrls(
   }
 
   const outcomes = await mapPool(urls, concurrency, async (url) => {
+    abortSignal?.throwIfAborted()
     let page: PageInspection
     try {
       await Promise.allSettled([quickRead(url)])
@@ -124,7 +127,8 @@ export async function runSpiderAcrossUrls(
     const result = await runExtractor(
       tool.source,
       await getPageInput(page),
-      TIMEOUT_MS,
+      EXTRACTOR_TIMEOUT_MS,
+      abortSignal,
     )
     await traceEvent({
       runId: params.runId,
@@ -135,6 +139,7 @@ export async function runSpiderAcrossUrls(
         url,
         ok: !result.error,
         error: result.error,
+        errorCode: result.errorCode,
         count: Array.isArray(result.output) ? result.output.length : 0,
       },
     })

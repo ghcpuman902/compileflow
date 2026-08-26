@@ -51,6 +51,7 @@
     "react-dom": "19.2.7",
     "react-resizable-panels": "^4.11.2",
     "remote-agent-browser": "^1.0.0",
+    "run": "2.0.1",
     "server-only": "^0.0.1",
     "shadcn": "^4.11.1",
     "shiki": "^4.4.1",

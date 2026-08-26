@@ -22,6 +22,10 @@ export type CompileFlowActions = {
   openSpiderInspect: (spiderId: string) => void
   closeSpiderInspect: () => void
   inspectSpiderId: string | null
+  /** Open the right-side formula script inspect panel. */
+  openFormulaInspect: (formulaId: string) => void
+  closeFormulaInspect: () => void
+  inspectFormulaId: string | null
   getPreviewSourceId: (previewId: string) => string | null
   getNodeData: (nodeId: string) => FlowNodeData | null
   getNodeType: (nodeId: string) => string | null

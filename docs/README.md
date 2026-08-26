@@ -10,6 +10,7 @@ Repo cutover (Phase 0) is done. Track remaining work in [roadmap.md](./roadmap.m
 | [ui.md](./ui.md) | Canvas / discovery UX notes |
 | [roadmap.md](./roadmap.md) | Living backlog (Phase 0 done; Phase 1+) |
 | [infra/node-factory.md](./infra/node-factory.md) | Stage 2 factory agent + Sandbox |
+| [infra/companion.md](./infra/companion.md) | Local companion decisions (design only; next stage) |
 | [infra/deploy.md](./infra/deploy.md) | Vercel link, env, deploy |
 | [archive/hackathon/](./archive/hackathon/) | Frozen hackathon notes + migration completion log |
 

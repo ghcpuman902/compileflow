@@ -57,7 +57,7 @@ export const WorkspacePanelToggles = () => {
         aria-pressed={inspectPanel.isOpen}
         title={
           inspectDisabled
-            ? "Open Inspect on a spider node first"
+            ? "Open Inspect on a spider or formula node first"
             : inspectPanel.isOpen
               ? "Hide inspect panel"
               : "Show inspect panel"

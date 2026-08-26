@@ -10,7 +10,7 @@ Browser canvas (React Flow)
   → Next.js API routes
       → Discover / study (agent-browser: local CLI or Sandbox Chrome)
       → Node Factory (AI SDK ToolLoopAgent)  [target; legacy Cursor/Gemini still in /api/build]
-      → runExtractor (Node vm local | Vercel Sandbox)
+      → runExtractor (QuickJS `run` default | Node vm | Vercel Sandbox)
       → Freeze CompiledTool → Spider run (no LLM)
 ```
 
@@ -18,7 +18,7 @@ Browser canvas (React Flow)
 |---------|-----------------|---------------|
 | Inspect | Host `agent-browser` | `remote-agent-browser` (managed Chromium Sandbox image) |
 | Codegen | Cursor SDK → Gemini | Node Factory (`lib/factory`) |
-| Extractor isolation | Node `vm` (prototype) | `@vercel/sandbox` |
+| Extractor isolation | Vercel `run` (QuickJS) | Same (`local` / `sandbox` escape hatches) |
 | Cache | `.cache/` filesystem | Blob/DB (not done yet) |
 | Auth | None | Later |
 
@@ -36,5 +36,7 @@ Types live in `lib/workflow/content-types.ts`. Prefer a separate compile IR from
 ## Capabilities
 
 `GET /api/runtime` and `listCapabilities()` advertise what this process can do (local CLI vs Sandbox vs factory). Deep Chrome inspect stays a first-class **offline / companion** capability.
+
+Local companion (paired daemon / optional Tauri shell) is **design-only** for now — decisions and rejected options: [infra/companion.md](./infra/companion.md).
 
 Hackathon-era role diagrams and IR sketches: [archive/hackathon/02-architecture-and-models.md](./archive/hackathon/02-architecture-and-models.md).

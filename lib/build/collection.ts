@@ -3,7 +3,7 @@
  *
  * Flow: select a collection suggestion -> Gemini infers a typed field schema ->
  * Gemini generates a PLAIN JS `run(input)` extractor -> test it across the
- * discovered pages via `runExtractor` (local vm or Vercel Sandbox) -> repair
+ * discovered pages via `runExtractor` (QuickJS `run`, local vm, or Sandbox) -> repair
  * on failure (max 3) -> freeze the tool and run it deterministically across
  * all pages with ZERO model calls -> serialize to jsonl / csv / ts.
  *
@@ -16,6 +16,7 @@ import { promises as fs } from "fs"
 import path from "path"
 import { generateJson } from "@/lib/integrations/llm"
 import { createCodeGen, runExtractor } from "@/lib/runtime"
+import { EXTRACTOR_TIMEOUT_MS } from "@/lib/runtime/limits"
 import {
   cacheGet,
   cacheSet,
@@ -39,7 +40,6 @@ import {
   type ProgressPart,
 } from "@/lib/workflow/pipeline-events"
 
-const TIMEOUT_MS = 4000
 const MAX_REPAIRS = 3
 const PROMPT_CONTENT_LIMIT = 6000
 const PREVIEW_LINES = 15
@@ -417,11 +417,18 @@ async function runToolOnPages(
   source: string,
   pages: PageInspection[],
   inputs: ExtractorInput[],
-  trace: { runId: string; phase: "build" | "run" }
+  trace: { runId: string; phase: "build" | "run" },
+  abortSignal?: AbortSignal
 ): Promise<{ records: unknown[]; perPage: { url: string; records: unknown[]; error?: string }[] }> {
   const perPage: { url: string; records: unknown[]; error?: string }[] = []
   for (let i = 0; i < pages.length; i++) {
-    const result = await runExtractor(source, inputs[i], TIMEOUT_MS)
+    abortSignal?.throwIfAborted()
+    const result = await runExtractor(
+      source,
+      inputs[i],
+      EXTRACTOR_TIMEOUT_MS,
+      abortSignal
+    )
     await traceEvent({
       runId: trace.runId,
       stage: "stage2",
@@ -431,6 +438,7 @@ async function runToolOnPages(
         url: pages[i].url,
         ok: !result.error,
         error: result.error,
+        errorCode: result.errorCode,
         count: Array.isArray(result.output) ? result.output.length : 0,
       },
     })
@@ -452,9 +460,16 @@ async function testTool(
   schema: InferredSchema,
   suggestion: Suggestion,
   mode: CollectionMode,
-  trace: { runId: string; phase: "build" | "run" }
+  trace: { runId: string; phase: "build" | "run" },
+  abortSignal?: AbortSignal
 ): Promise<TestReport> {
-  const { records, perPage } = await runToolOnPages(source, pages, inputs, trace)
+  const { records, perPage } = await runToolOnPages(
+    source,
+    pages,
+    inputs,
+    trace,
+    abortSignal
+  )
   const cases: TestCase[] = []
   const requiredFields = schema.fields.filter((f) => f.required)
   const requiredStringFields = requiredFields.filter(
@@ -914,6 +929,7 @@ export async function buildCollection(
         runId,
         phase: "build",
       },
+      signal,
     )
     onEvent?.({
       type: "progress",
@@ -1000,6 +1016,7 @@ export async function buildCollection(
           runId,
           phase: "build",
         },
+        signal,
       )
       onEvent?.({
         type: "progress",
@@ -1073,10 +1090,16 @@ export async function buildCollection(
   const runInputs = await Promise.all(
     pages.map((p) => getPageInput(p, { trace: { runId } }))
   )
-  const { records } = await runToolOnPages(tool.source, pages, runInputs, {
-    runId,
-    phase: "run",
-  })
+  const { records } = await runToolOnPages(
+    tool.source,
+    pages,
+    runInputs,
+    {
+      runId,
+      phase: "run",
+    },
+    signal
+  )
   onEvent?.({
     type: "progress",
     step: "run",

@@ -6,6 +6,7 @@ import { tool } from "ai"
 import { z } from "zod"
 import { cacheGet, cacheSet } from "@/lib/cache/fs-cache"
 import { runExtractor } from "@/lib/runtime"
+import { EXTRACTOR_TIMEOUT_MS } from "@/lib/runtime/limits"
 import { studyPage } from "./browser"
 import {
   allCriteriaPassed,
@@ -189,7 +190,7 @@ export const createFactoryTools = (session: FactorySession) => ({
         const result = await runExtractor(
           session.source,
           pageInputFromStudied(studied),
-          4000
+          EXTRACTOR_TIMEOUT_MS
         )
         const records = Array.isArray(result.output) ? result.output : []
         const criteria = evaluateCriteria(records, pageCriteria)
@@ -243,7 +244,7 @@ export const createFactoryTools = (session: FactorySession) => ({
         const result = await runExtractor(
           session.source,
           pageInputFromStudied(studied),
-          4000
+          EXTRACTOR_TIMEOUT_MS
         )
         const records = Array.isArray(result.output) ? result.output : []
         const criteria = evaluateCriteria(records, page.criteria)

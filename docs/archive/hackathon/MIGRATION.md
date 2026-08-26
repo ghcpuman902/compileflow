@@ -105,7 +105,7 @@ docs/
     roadmap.md              # living goals (not hackathon SMART list)
   infra/
     vercel.md               # deploy, env, Cloud Agent, Sandbox
-    companion.md            # local companion protocol
+    companion.md            # local companion protocol → **exists** at docs/infra/companion.md (design only)
     security.md             # auth, capability boundaries
   research/
     node-editors.md         # Blender / React Flow / Rete backlog
@@ -362,15 +362,18 @@ Browser (React Flow canvas)
 
 ### 6.3 Online ↔ companion communication (sketch)
 
+**Living decisions (stack choice, rejected options, MVP order):** [docs/infra/companion.md](../../infra/companion.md) — design only; implement in Phase 2.
+
 | Concern | Approach (proposed) |
 |---------|---------------------|
 | **Auth** | User signs in on web; companion device code / OAuth device flow; short-lived device JWT bound to user + machine id. |
-| **Transport** | Companion maintains outbound WSS (or polls SQS-like job queue) — no inbound ports required on the laptop. |
+| **Transport (MVP lean)** | LAN/localhost HTTP/WS after key pairing; later optional outbound WSS / job queue (no inbound ports). |
 | **Job queue** | Cloud enqueues jobs with `requiredCapabilities: ["agent-browser", "ffmpeg", …]`; companion claims matching jobs. |
 | **Capability advertisement** | On connect: companion reports OS, installed tools, versions, resource limits. |
 | **Security boundaries** | Companion runs allowlisted tools only; path sandbox for FS; user approval for first-use capabilities; never forward cloud secrets to arbitrary local commands; audit log both sides. |
 | **Telemetry** | Heartbeats, job duration, tool exit codes, opt-in crash reports — not full page HTML unless user enables debug. |
 | **Fallback** | If companion offline, cloud-only path uses Sandbox + Cloud Agent; local-only nodes stay gated in the UI. |
+| **Shell** | Daemon first; **Tauri** if tray/approvals needed. Not Nano (in-browser) or vercel-labs/native for the sidecar. |
 
 ### 6.4 Phased delivery
 

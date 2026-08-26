@@ -14,3 +14,8 @@ export {
   createNodeFactoryAgent,
   factoryCompilePrompt,
 } from "./agent"
+export { TRANSFORM_CONTRACT, TRANSFORM_TIMEOUT_MS } from "./transform-contract"
+export {
+  createTransformFactoryAgent,
+  transformCompilePrompt,
+} from "./transform-agent"
