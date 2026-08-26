@@ -1,11 +1,13 @@
 /**
- * Unified extractor runner — routes to local Node `vm` or Vercel Sandbox.
+ * Unified extractor runner — routes to QuickJS `run`, local Node `vm`,
+ * or Vercel Sandbox.
  *
  * Callers (collection build tests, spider run) should use this facade, not
- * `runInProcess` directly, so online/offline can swap via EXECUTION_BACKEND.
+ * a specific backend, so isolation can swap via EXECUTION_BACKEND.
  */
 import { runInProcess, type ExtractorInput, type RunResult } from "@/lib/build/execute"
 import { getExecutionBackend, sandboxCredentialsConfigured } from "./backends"
+import { runInQuickJs } from "./execute-run"
 
 export type { ExtractorInput, RunResult }
 
@@ -167,5 +169,8 @@ export async function runExtractor(
   if (backend === "sandbox") {
     return runInVercelSandbox(source, input, timeoutMs)
   }
-  return runInProcess(source, input, timeoutMs)
+  if (backend === "local") {
+    return runInProcess(source, input, timeoutMs)
+  }
+  return runInQuickJs(source, input, timeoutMs)
 }

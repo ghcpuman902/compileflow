@@ -37,7 +37,7 @@ Auth: planned later; not required for this path.
 |----------------|-------------------|
 | Durable **chat/session** agents (Slack, HTTP chat, long conversations) | A **batch compile job**: study → criteria → write → test → freeze |
 | Agent *is* the product surface | Agent is a **factory**; the product is the frozen node |
-| One sandbox as the agent’s bash home | Sandbox for **running untrusted extractors** + optional Chrome; UI stays Next.js |
+| One sandbox as the agent’s bash home | `run` (QuickJS) for untrusted extractors + Sandbox Chrome for inspect; UI stays Next.js |
 | Filesystem-first `agent/` app model | Hybrid **Next.js canvas** already owns UX / IR / Spider |
 
 Eve remains useful as **product inspiration** (visual agentic tooling, sandboxed compute ideas — cited in vision). It is the wrong *framework* for “factory of nodes.”
@@ -57,7 +57,7 @@ Node Factory (AI SDK ToolLoopAgent)   ← build-time only
          run_extractor_tests, judge_holdout, freeze_node
         │
         ├── local: host agent-browser CLI (offline / companion node)
-        └── online: Vercel Sandbox (+ Chrome snapshot) for inspect + extractor runs
+        └── online: run (QuickJS) for extractors; Vercel Sandbox (+ Chrome snapshot) for inspect
 
 Frozen CompiledTool / Spider node     ← run-time, no LLM
 ```
@@ -66,7 +66,7 @@ Frozen CompiledTool / Spider node     ← run-time, no LLM
 |-------|--------|
 | Factory agent loop | **AI SDK `ToolLoopAgent`** + typed `tool()`s |
 | Models | AI Gateway model strings (or existing Gemini path) |
-| Extractor isolation | **`@vercel/sandbox`** (`EXECUTION_BACKEND=sandbox`) |
+| Extractor isolation | **Vercel `run`** (QuickJS, `EXECUTION_BACKEND=run`). Escape hatches: `local` / `sandbox` |
 | Browser study | **agent-browser** local *or* in Sandbox (`INSPECT_BACKEND`) |
 | Offline CLI | First-class capability — keep as a node/companion path |
 | Cursor SDK | Dev/local fallback only (`CODEGEN_BACKEND=cursor\|auto`) |
@@ -80,7 +80,7 @@ Generated artefacts must stay:
 
 - **Self-contained** — no `require`/`import` of app code
 - **Stateless** — `run(input)` only; input is JSON-serialisable page payload
-- **Pure** — no `fetch`, no FS, no env (sandbox enforces)
+- **Pure** — no `fetch`, no FS, no env (`run` / sandbox enforce)
 - **Typed by convention** — returns an array of records (collection) or a document payload
 
 See `lib/factory/node-contract.ts`.

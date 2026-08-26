@@ -10,7 +10,7 @@ Browser canvas (React Flow)
   → Next.js API routes
       → Discover / study (agent-browser: local CLI or Sandbox Chrome)
       → Node Factory (AI SDK ToolLoopAgent)  [target; legacy Cursor/Gemini still in /api/build]
-      → runExtractor (Node vm local | Vercel Sandbox)
+      → runExtractor (QuickJS `run` default | Node vm | Vercel Sandbox)
       → Freeze CompiledTool → Spider run (no LLM)
 ```
 
@@ -18,7 +18,7 @@ Browser canvas (React Flow)
 |---------|-----------------|---------------|
 | Inspect | Host `agent-browser` | Same CLI in Sandbox (+ `AGENT_BROWSER_SNAPSHOT_ID`) |
 | Codegen | Cursor SDK → Gemini | Node Factory (`lib/factory`) |
-| Extractor isolation | Node `vm` (prototype) | `@vercel/sandbox` |
+| Extractor isolation | Vercel `run` (QuickJS) | Same (`local` / `sandbox` escape hatches) |
 | Cache | `.cache/` filesystem | Blob/DB (not done yet) |
 | Auth | None | Later |
 

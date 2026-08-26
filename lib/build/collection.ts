@@ -3,7 +3,7 @@
  *
  * Flow: select a collection suggestion -> Gemini infers a typed field schema ->
  * Gemini generates a PLAIN JS `run(input)` extractor -> test it across the
- * discovered pages via `runExtractor` (local vm or Vercel Sandbox) -> repair
+ * discovered pages via `runExtractor` (QuickJS `run`, local vm, or Sandbox) -> repair
  * on failure (max 3) -> freeze the tool and run it deterministically across
  * all pages with ZERO model calls -> serialize to jsonl / csv / ts.
  *
