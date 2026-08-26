@@ -1,5 +1,5 @@
 /**
- * Client-safe engine bootstrap — conversions + node metadata only.
+ * Client-safe engine bootstrap — conversions + isomorphic executors.
  * Does not import jsdom / clipboardToMarkdown HTML transforms.
  */
 import { registerBuiltinConversions } from "@/lib/engine/conversions/builtins"

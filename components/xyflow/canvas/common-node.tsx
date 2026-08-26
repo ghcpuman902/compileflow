@@ -37,6 +37,8 @@ import { getNodeDefinition } from "@/lib/engine/nodes/registry"
 import { socketColor, socketLabel } from "@/lib/engine/types/sockets"
 import { filterEdgesForCommonKind } from "@/lib/flow/connection-rules"
 import { compileCommonSubgraph } from "@/lib/engine/adapters/canvas"
+import { executeClientWorkflow } from "@/lib/engine/executor/run-client"
+import { graphNeedsServer } from "@/lib/engine/nodes/server-only"
 import { cn } from "@/lib/utils"
 import { runCommonWorkflowAction } from "@/app/actions/workflow"
 
@@ -102,10 +104,12 @@ export const CommonNode = memo(function CommonNode({
     }))
     try {
       const graph = compileCommonSubgraph(nodes, edges, [id])
-      const result = await runCommonWorkflowAction({
-        graph,
-        sinkNodeId: id,
-      })
+      const result = graphNeedsServer(graph)
+        ? await runCommonWorkflowAction({
+            graph,
+            sinkNodeId: id,
+          })
+        : await executeClientWorkflow(graph, id)
       updateNodeData(id, (current) => ({
         ...(current as CommonNodeData),
         runState: result.ok ? "done" : "error",

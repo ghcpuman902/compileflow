@@ -1,8 +1,9 @@
 /**
- * Client-safe node catalog — metadata + stub execute only.
- * Real executors (including jsdom HTML→MD) live in builtins.ts (server).
+ * Client-safe node catalog — metadata + isomorphic executors.
+ * html-to-markdown stays stubbed (jsdom / server-only).
  */
 import { registerNode, type NodeDefinition } from "@/lib/engine/nodes/registry"
+import { PURE_EXECUTORS } from "@/lib/engine/nodes/pure-executors"
 import { socketType } from "@/lib/engine/types/sockets"
 
 type ClientNodeMeta = Omit<NodeDefinition, "execute" | "configSchema">
@@ -266,7 +267,7 @@ export const registerClientNodes = (): void => {
   for (const meta of CLIENT_NODES) {
     registerNode({
       ...meta,
-      execute: stubExecute(meta.kind),
+      execute: PURE_EXECUTORS[meta.kind] ?? stubExecute(meta.kind),
     })
   }
 }
