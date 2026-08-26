@@ -37,6 +37,13 @@ export const SpiderInspectPanel = ({
   const [fetchedSource, setFetchedSource] = useState<string | null>(null)
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [fetching, setFetching] = useState(false)
+  const [activeSpiderId, setActiveSpiderId] = useState(spiderId)
+  if (activeSpiderId !== spiderId) {
+    setActiveSpiderId(spiderId)
+    setFetchedSource(null)
+    setFetchError(null)
+    setFetching(false)
+  }
 
   const isBuilding = spider?.buildStatus === "building"
   const isRunning = spider?.runState === "running"
@@ -48,29 +55,30 @@ export const SpiderInspectPanel = ({
   const schema = spider?.toolSchema
 
   useEffect(() => {
-    setFetchedSource(null)
-    setFetchError(null)
-  }, [spiderId])
-
-  useEffect(() => {
     if (!spider?.runId) return
     if (spider.toolSource) return
     if (spider.buildStatus !== "approved") return
     if (outputFamily !== "collection") return
 
+    const runId = spider.runId
     let cancelled = false
-    setFetching(true)
-    setFetchError(null)
 
-    void fetch(`/api/spider/tool?runId=${encodeURIComponent(spider.runId)}`)
-      .then(async (response) => {
+    void (async () => {
+      setFetching(true)
+      setFetchError(null)
+      try {
+        const response = await fetch(
+          `/api/spider/tool?runId=${encodeURIComponent(runId)}`,
+        )
         if (!response.ok) {
           const payload = await response.json().catch(() => null)
-          throw new Error(payload?.error || `Tool fetch failed (${response.status})`)
+          throw new Error(
+            payload?.error || `Tool fetch failed (${response.status})`,
+          )
         }
-        return response.json() as Promise<{ tool?: { source?: string } }>
-      })
-      .then((payload) => {
+        const payload = (await response.json()) as {
+          tool?: { source?: string }
+        }
         if (cancelled) return
         const source = payload.tool?.source
         if (typeof source === "string" && source.length > 0) {
@@ -78,14 +86,15 @@ export const SpiderInspectPanel = ({
         } else {
           setFetchError("No extractor source in frozen tool")
         }
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (cancelled) return
-        setFetchError(error instanceof Error ? error.message : "Failed to load tool")
-      })
-      .finally(() => {
+        setFetchError(
+          error instanceof Error ? error.message : "Failed to load tool",
+        )
+      } finally {
         if (!cancelled) setFetching(false)
-      })
+      }
+    })()
 
     return () => {
       cancelled = true

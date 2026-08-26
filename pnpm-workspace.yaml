@@ -18,3 +18,7 @@ minimumReleaseAgeExclude:
   - '@extend-ai/react-xlsx@0.13.0'
   - remote-agent-browser@1.0.0
   - run@2.0.1
+
+overrides:
+  "@types/react": 19.2.18
+  "@types/react-dom": 19.2.5

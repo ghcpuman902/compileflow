@@ -389,18 +389,9 @@ export const CodeBlockContent = ({
     [code, language, rawTokens]
   );
 
-  // Async highlighting result (populated after shiki loads)
+  // Async highlighting result (populated after shiki loads).
+  // Parent remounts this component via key when code/language change.
   const [asyncTokens, setAsyncTokens] = useState<TokenizedCode | null>(null);
-  const asyncKeyRef = useRef({ code, language });
-
-  // Invalidate stale async tokens synchronously during render
-  if (
-    asyncKeyRef.current.code !== code ||
-    asyncKeyRef.current.language !== language
-  ) {
-    asyncKeyRef.current = { code, language };
-    setAsyncTokens(null);
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -440,6 +431,7 @@ export const CodeBlock = ({
       <CodeBlockContainer className={className} language={language} {...props}>
         {children}
         <CodeBlockContent
+          key={`${language}:${code}`}
           code={code}
           language={language}
           showLineNumbers={showLineNumbers}

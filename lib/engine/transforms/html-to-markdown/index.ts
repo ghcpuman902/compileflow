@@ -10,10 +10,7 @@ import { JSDOM } from "jsdom"
 import type { Diagnostic } from "@/lib/engine/types/diagnostics"
 import { warning, info } from "@/lib/engine/types/diagnostics"
 import type { ConversionOptions } from "./conversion-options"
-import {
-  convertHtmlDomToMarkdown,
-  type ConversionResult,
-} from "./html-to-prosemirror"
+import { convertHtmlDomToMarkdown } from "./html-to-prosemirror"
 import type { SanitizeReport } from "./selection-sanitizer"
 
 export type { ConversionOptions } from "./conversion-options"

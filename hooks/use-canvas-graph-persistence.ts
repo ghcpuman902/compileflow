@@ -34,23 +34,17 @@ export const useCanvasGraphPersistence = ({
 } => {
   const [saveState, setSaveState] = useState<WorkspaceSaveState>("idle")
   const [hydratedForId, setHydratedForId] = useState<string | null>(null)
-
-  // Keep the writer identity stable across renders: only recreate when the
-  // workspace changes. Route status updates through a ref so setState never
-  // appears in the writer's useMemo deps (which would remount hydrate logic).
-  const saveStateHandlerRef = useRef<(state: WorkspaceSaveState) => void>(
-    () => {},
-  )
-  useEffect(() => {
-    saveStateHandlerRef.current = (next) => {
-      setSaveState((prev) => (prev === next ? prev : next))
-    }
-  })
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(workspaceId)
+  if (activeWorkspaceId !== workspaceId) {
+    setActiveWorkspaceId(workspaceId)
+    setSaveState("idle")
+    setHydratedForId(null)
+  }
 
   const writer = useMemo(
     () =>
       createDebouncedWorkspaceWriter(workspaceId, 300, (state) => {
-        saveStateHandlerRef.current(state)
+        setSaveState((prev) => (prev === state ? prev : state))
       }),
     [workspaceId],
   )
@@ -63,7 +57,6 @@ export const useCanvasGraphPersistence = ({
 
   useEffect(() => {
     let cancelled = false
-    setSaveState("idle")
     writer.cancel()
 
     void getWorkspace(workspaceId)
@@ -87,7 +80,7 @@ export const useCanvasGraphPersistence = ({
         setNodes([])
         setEdges([])
         onHydratedRef.current?.(undefined)
-        saveStateHandlerRef.current("error")
+        setSaveState("error")
         setHydratedForId(workspaceId)
       })
 
