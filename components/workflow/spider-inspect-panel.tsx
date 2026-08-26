@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { useCompileFlow } from "@/components/xyflow/canvas/compile-flow-context"
+import { BuildAgentTimeline } from "@/components/workflow/build-agent-timeline"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
@@ -25,28 +26,6 @@ type SpiderInspectPanelProps = {
   spiderId: string
   spider: SpiderNodeData | null
   onClose: () => void
-}
-
-const stepLabel = (step: string) => {
-  switch (step) {
-    case "schema":
-      return "Infer schema"
-    case "codegen":
-      return "Generate script"
-    case "test":
-    case "test-result":
-      return "Golden tests"
-    case "repair":
-      return "Repair"
-    case "freeze":
-      return "Freeze tool"
-    case "run":
-      return "Deterministic run"
-    case "start":
-      return "Starting"
-    default:
-      return step
-  }
 }
 
 export const SpiderInspectPanel = ({
@@ -64,7 +43,7 @@ export const SpiderInspectPanel = ({
   const canRun = spider?.buildStatus === "approved" && !isRunning
   const outputFamily = spider ? getSpiderOutputFamily(spider) : null
   const fields = spider?.suggestion?.fields ?? []
-  const history = spider?.buildProgress?.history ?? []
+  const actions = spider?.buildProgress?.actions ?? []
   const toolSource = spider?.toolSource ?? fetchedSource
   const schema = spider?.toolSchema
 
@@ -118,14 +97,19 @@ export const SpiderInspectPanel = ({
     outputFamily,
   ])
 
+  // Mobile: full-bleed overlay above the canvas/toolbar so headers stay readable.
+  // Desktop: docked right column beside the canvas.
+  const panelClassName = cn(
+    "flex flex-col border-l border-border bg-background",
+    "absolute inset-0 z-40 w-full",
+    "md:relative md:inset-auto md:z-auto md:w-[min(28rem,100%)] md:shrink-0",
+  )
+
   if (!spider) {
     return (
-      <aside
-        className="flex w-[min(28rem,100%)] shrink-0 flex-col border-l border-border bg-background"
-        aria-label="Spider inspect"
-      >
-        <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-          <Bug className="size-3.5 text-emerald-600" aria-hidden />
+      <aside className={panelClassName} aria-label="Spider inspect">
+        <header className="relative z-10 flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2">
+          <Bug className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
           <span className="min-w-0 flex-1 truncate font-mono text-xs">
             Spider missing
           </span>
@@ -133,6 +117,7 @@ export const SpiderInspectPanel = ({
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="shrink-0"
             onClick={onClose}
             aria-label="Close inspect panel"
           >
@@ -148,12 +133,12 @@ export const SpiderInspectPanel = ({
 
   return (
     <aside
-      className="flex w-[min(28rem,100%)] shrink-0 flex-col border-l border-border bg-background"
+      className={panelClassName}
       aria-label={`Inspect spider ${spider.label}`}
     >
-      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <header className="relative z-10 flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2">
         <Bug className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-hidden">
           <p className="truncate font-mono text-xs text-foreground">
             {spider.label}
           </p>
@@ -169,44 +154,45 @@ export const SpiderInspectPanel = ({
                   : ""}
           </p>
         </div>
-        {isBuilding ? (
-          <Loader2
-            className="size-3.5 shrink-0 animate-spin text-violet-500"
-            aria-hidden
-          />
-        ) : spider.buildStatus === "approved" ? (
-          <CheckCircle2
-            className="size-3.5 shrink-0 text-emerald-600"
-            aria-hidden
-          />
-        ) : null}
-        {canRun ? (
+        <div className="flex shrink-0 items-center gap-0.5">
+          {isBuilding ? (
+            <Loader2
+              className="size-3.5 animate-spin text-violet-500"
+              aria-hidden
+            />
+          ) : spider.buildStatus === "approved" ? (
+            <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+          ) : null}
+          {canRun ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0"
+              onClick={() => runSpider(spiderId)}
+              aria-label="Run spider"
+              title="Run spider on connected URLs"
+            >
+              <Play className="size-3.5" />
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            onClick={() => runSpider(spiderId)}
-            aria-label="Run spider"
-            title="Run spider on connected URLs"
+            className="shrink-0"
+            onClick={onClose}
+            aria-label="Close inspect panel"
           >
-            <Play className="size-3.5" />
+            <X className="size-3.5" />
           </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-          aria-label="Close inspect panel"
-        >
-          <X className="size-3.5" />
-        </Button>
+        </div>
       </header>
 
       <Tabs defaultValue="progress" className="flex min-h-0 flex-1 flex-col gap-0">
         <TabsList
           variant="line"
-          className="w-full justify-start rounded-none border-b border-border px-2"
+          className="w-full shrink-0 justify-start rounded-none border-b border-border px-2"
         >
           <TabsTrigger value="progress" className="font-mono text-[10px]">
             Progress
@@ -226,51 +212,8 @@ export const SpiderInspectPanel = ({
           value="progress"
           className="m-0 min-h-0 flex-1 overflow-y-auto p-3"
         >
-          {isBuilding || history.length > 0 ? (
-            <ol className="space-y-2">
-              {history.length === 0 ? (
-                <li className="font-mono text-[11px] text-muted-foreground">
-                  Waiting for agent events…
-                </li>
-              ) : (
-                history.map((entry, index) => {
-                  const isLatest = index === history.length - 1
-                  return (
-                    <li
-                      key={`${entry.at}-${entry.step}-${index}`}
-                      className={cn(
-                        "rounded border px-2 py-1.5 font-mono text-[11px]",
-                        isLatest && isBuilding
-                          ? "border-violet-300 bg-violet-50/80 dark:border-violet-800/50 dark:bg-violet-950/30"
-                          : "border-border bg-muted/30",
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        {isLatest && isBuilding ? (
-                          <Loader2
-                            className="size-3 shrink-0 animate-spin text-violet-500"
-                            aria-hidden
-                          />
-                        ) : (
-                          <CheckCircle2
-                            className="size-3 shrink-0 text-emerald-600"
-                            aria-hidden
-                          />
-                        )}
-                        <span className="text-foreground">
-                          {stepLabel(entry.step)}
-                        </span>
-                      </div>
-                      {entry.detail ? (
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          {entry.detail}
-                        </p>
-                      ) : null}
-                    </li>
-                  )
-                })
-              )}
-            </ol>
+          {isBuilding || actions.length > 0 ? (
+            <BuildAgentTimeline actions={actions} isBuilding={isBuilding} />
           ) : spider.buildError ? (
             <p className="flex items-start gap-1.5 font-mono text-[11px] text-destructive">
               <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
@@ -279,7 +222,7 @@ export const SpiderInspectPanel = ({
           ) : (
             <p className="font-mono text-[11px] text-muted-foreground">
               Build progress will stream here while the agent writes and tests
-              the extractor.
+              the extractor. Expand each action for tools, code, and logs.
             </p>
           )}
         </TabsContent>

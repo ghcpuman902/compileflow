@@ -57,7 +57,7 @@ Node Factory (AI SDK ToolLoopAgent)   ← build-time only
          run_extractor_tests, judge_holdout, freeze_node
         │
         ├── local: host agent-browser CLI (offline / companion node)
-        └── online: run (QuickJS) for extractors; Vercel Sandbox (+ Chrome snapshot) for inspect
+        └── online: run (QuickJS) for extractors; remote-agent-browser (Sandbox) for inspect
 
 Frozen CompiledTool / Spider node     ← run-time, no LLM
 ```
@@ -67,7 +67,7 @@ Frozen CompiledTool / Spider node     ← run-time, no LLM
 | Factory agent loop | **AI SDK `ToolLoopAgent`** + typed `tool()`s |
 | Models | AI Gateway model strings (or existing Gemini path) |
 | Extractor isolation | **Vercel `run`** (QuickJS, `EXECUTION_BACKEND=run`). Escape hatches: `local` / `sandbox` |
-| Browser study | **agent-browser** local *or* in Sandbox (`INSPECT_BACKEND`) |
+| Browser study | **agent-browser** local *or* **remote-agent-browser** in Sandbox (`INSPECT_BACKEND`) |
 | Offline CLI | First-class capability — keep as a node/companion path |
 | Cursor SDK | Dev/local fallback only (`CODEGEN_BACKEND=cursor\|auto`) |
 | Eve | Out of Stage 2 critical path |
@@ -112,7 +112,7 @@ Not obviously relevant to us today: the "dynamic workflows" self-routing feature
 | Phase | Work | Status |
 |-------|------|--------|
 | **A — locked** | This decision doc; runtime facades; Sandbox dep | Done |
-| **B — full-in browser** | agent-browser inside Sandbox + snapshot script (`pnpm sandbox:snapshot`) | Scaffolded — soak + snapshot id still open |
+| **B — full-in browser** | `remote-agent-browser` for Sandbox Chrome inspect | Done — soak tests still open |
 | **C — factory agent** | ToolLoopAgent + tools; replace Cursor-centric `/api/build` | Scaffolded in `lib/factory` — cutover open |
 | **D — online MVP** | Vercel link/deploy, Blob/DB for cache, feature-flag host Chrome | Link + deploy done; cache + Sandbox soak open |
 | **E — auth / companion** | Sign-in; pair laptop for local-only tools | Open — decisions in [companion.md](./companion.md); **do not implement until that stage** |

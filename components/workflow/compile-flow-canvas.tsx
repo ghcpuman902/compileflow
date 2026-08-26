@@ -80,6 +80,11 @@ import type {
   BuildStreamEvent,
   DiscoverStreamEvent,
 } from "@/lib/workflow/pipeline-events"
+import {
+  completeBuildProgress,
+  failBuildProgress,
+  foldBuildProgressEvent,
+} from "@/lib/workflow/fold-build-progress"
 import { consumeNdjsonStream } from "@/lib/flow/consume-ndjson-stream"
 import { parseUrlLines } from "@/lib/workflow/sample-urls"
 import { makeCanvasNodeId } from "@/lib/flow/canvas-id"
@@ -233,6 +238,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const {
     setNodeCount,
     registerAddNodeHandler,
+    registerInspectPanelControls,
     setActiveWorkspaceId,
     bumpWorkspacesRevision,
     activeWorkspaceTitle,
@@ -390,9 +396,14 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   } | null>(null)
   const [inspectSpiderId, setInspectSpiderId] = useState<string | null>(null)
   const [inspectFormulaId, setInspectFormulaId] = useState<string | null>(null)
+  const lastInspectKindRef = useRef<"spider" | "formula" | null>(null)
+  const lastInspectSpiderIdRef = useRef<string | null>(null)
+  const lastInspectFormulaIdRef = useRef<string | null>(null)
   const canvasAreaRef = useRef<HTMLDivElement>(null)
 
   const openSpiderInspect = useCallback((spiderId: string) => {
+    lastInspectKindRef.current = "spider"
+    lastInspectSpiderIdRef.current = spiderId
     setInspectFormulaId(null)
     setInspectSpiderId(spiderId)
   }, [])
@@ -402,6 +413,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   }, [])
 
   const openFormulaInspect = useCallback((formulaId: string) => {
+    lastInspectKindRef.current = "formula"
+    lastInspectFormulaIdRef.current = formulaId
     setInspectSpiderId(null)
     setInspectFormulaId(formulaId)
   }, [])
@@ -409,6 +422,40 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
   const closeFormulaInspect = useCallback(() => {
     setInspectFormulaId(null)
   }, [])
+
+  const toggleInspectPanel = useCallback(() => {
+    if (inspectSpiderId || inspectFormulaId) {
+      setInspectSpiderId(null)
+      setInspectFormulaId(null)
+      return
+    }
+    if (
+      lastInspectKindRef.current === "formula" &&
+      lastInspectFormulaIdRef.current
+    ) {
+      setInspectFormulaId(lastInspectFormulaIdRef.current)
+      return
+    }
+    if (lastInspectSpiderIdRef.current) {
+      setInspectSpiderId(lastInspectSpiderIdRef.current)
+    }
+  }, [inspectFormulaId, inspectSpiderId])
+
+  useEffect(() => {
+    registerInspectPanelControls({
+      isOpen: Boolean(inspectSpiderId || inspectFormulaId),
+      canOpen: Boolean(
+        lastInspectSpiderIdRef.current || lastInspectFormulaIdRef.current,
+      ),
+      toggle: toggleInspectPanel,
+    })
+    return () => registerInspectPanelControls(null)
+  }, [
+    inspectFormulaId,
+    inspectSpiderId,
+    registerInspectPanelControls,
+    toggleInspectPanel,
+  ])
 
   const updateNodeData = useCallback(
     (nodeId: string, updater: (data: FlowNodeData) => FlowNodeData) => {
@@ -511,7 +558,11 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
       patchSpider(factoryId, spiderId, () => ({
         buildStatus: "building",
         buildError: undefined,
-        buildProgress: { step: "start", detail: "Starting build…", history: [] },
+        buildProgress: {
+          step: "start",
+          detail: "Starting build…",
+          actions: [],
+        },
         toolSource: undefined,
         toolSchema: undefined,
       }))
@@ -579,24 +630,12 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           (event) => {
             if (event.type === "progress") {
               setBuildStepDetail(event.detail)
-              const entry = {
-                step: event.step,
-                detail: event.detail,
-                at: Date.now(),
-              }
-              patchSpider(factoryId, spiderId, (current) => {
-                const history = [
-                  ...(current.buildProgress?.history ?? []),
-                  entry,
-                ].slice(-32)
-                return {
-                  buildProgress: {
-                    step: event.step,
-                    detail: event.detail,
-                    history,
-                  },
-                }
-              })
+              patchSpider(factoryId, spiderId, (current) => ({
+                buildProgress: foldBuildProgressEvent(
+                  current.buildProgress,
+                  event,
+                ),
+              }))
             } else if (event.type === "result") {
               artifact = event.artifact
             } else if (event.type === "error") {
@@ -609,9 +648,9 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         if (!artifact) throw new Error("Build produced no artifact")
         const built: BuildArtifactPayload = artifact
 
-        patchSpider(factoryId, spiderId, () => ({
+        patchSpider(factoryId, spiderId, (current) => ({
           buildStatus: "approved",
-          buildProgress: undefined,
+          buildProgress: completeBuildProgress(current.buildProgress),
           toolSource: built.tool?.source,
           toolSchema: built.tool?.schema,
           build: {
@@ -647,9 +686,10 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
           : error instanceof Error
             ? error.message
             : "Build failed"
-        patchSpider(factoryId, spiderId, () => ({
+        patchSpider(factoryId, spiderId, (current) => ({
           buildStatus: "failed",
           buildError: message,
+          buildProgress: failBuildProgress(current.buildProgress, message),
         }))
 
         updateNodeData(factoryId, (data) => {
@@ -862,7 +902,7 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
         buildProgress: {
           step: "start",
           detail: "Spawning spider…",
-          history: [],
+          actions: [],
         },
         runState: "idle",
         detached: false,
@@ -2090,8 +2130,8 @@ const CompileFlowCanvasInner = ({ workspaceId }: { workspaceId: string }) => {
 
   return (
     <CompileFlowProvider value={actions}>
-      <div className="absolute inset-0 flex bg-muted/30">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="absolute inset-0 flex overflow-hidden bg-muted/30">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <CompileFlowToolbar
           nodeCount={nodes.length}
           saveState={saveState}

@@ -306,7 +306,7 @@ Do **not** build automatic media extraction or transferable browser sessions yet
 |----------|--------|
 | Stage 1 browser | **agent-browser** (Vercel Labs CLI), shelled out from Node, headless, run locally |
 | Quick-check | `agent-browser read <url> --json` - HTTP fetch, no Chrome, parallel per URL |
-| Deep inspect | `agent-browser open` + `wait` + `snapshot -i` + `eval` (per-URL `--session`) |
+| Deep inspect | one session: `open` + `wait` + `snapshot -i` + `eval` (host CLI or `remote-agent-browser`) |
 | Stage 2 codegen | **Target:** Node Factory (`lib/factory`, AI Gateway). **Current `/api/build`:** Cursor agent + Gateway fallback |
 | Tool execution | `runExtractor` — Vercel `run` (QuickJS, default) or Node `vm` / Sandbox (`EXECUTION_BACKEND`) |
 | Caching | Local filesystem, hash-keyed; scrape/inspect once |
@@ -321,4 +321,4 @@ npm install agent-browser     # project-local; 0 npm deps, native Rust binary
 agent-browser install         # download Chrome for Testing (first run only)
 ```
 
-Invoke from Node via `child_process.execFile("agent-browser", [...args, "--json"])`. A background Rust daemon persists between calls; use `--session <hash>` per URL for isolation/parallelism and `--idle-timeout 3m` to auto-shut after a run. Use `agent-browser batch` to chain `open -> wait -> snapshot -> eval` in one invocation. If Chrome cannot be downloaded in the environment, the `read` quick-check still works (pure HTTP) and the demo degrades to markdown/outline-only inspection.
+Invoke from Node via the host CLI (`execFile` of local `agent-browser`) for `read`, and via `remote-agent-browser` (`AgentBrowser.create`) when `INSPECT_BACKEND=sandbox` for deep Chrome. One session runs `open → wait → snapshot → eval → close` so page state persists. If Chrome/Sandbox is unavailable, the `read` quick-check still works (pure HTTP) and discovery degrades to markdown/outline-only inspection.

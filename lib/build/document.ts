@@ -4,10 +4,11 @@
 import { promises as fs } from "fs"
 import path from "path"
 
+import { resolveWritableDataDir } from "@/lib/cache/fs-cache"
 import { traceEvent } from "@/lib/trace/trace"
 import type { BuildArtifact, DocFormat, PageInspection } from "@/lib/workflow/content-types"
 
-const OUTPUT_DIR = path.resolve(process.cwd(), "output")
+const OUTPUT_DIR = resolveWritableDataDir("output")
 
 const NAV_PATTERNS = [
   /^(\s*[-*]\s+\[.*?\]\(.*?\)\s*)+$/gm,

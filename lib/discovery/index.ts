@@ -13,3 +13,9 @@ export { aggregate } from "./aggregate";
 export type { AggregateResult } from "./aggregate";
 export { quickRead, deepInspect, runAB } from "./agent-browser";
 export type { QuickReadResult, DeepInspectResult } from "./agent-browser";
+export {
+  withInspectBrowser,
+  runLocalAgentBrowser,
+  isSandboxInspect,
+  type InspectBrowser,
+} from "./browser-runtime";

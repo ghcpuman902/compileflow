@@ -33,8 +33,8 @@ Core pipeline robustness and editor ergonomics beyond MVP:
 
 - [ ] Cut `/api/build` over to Node Factory (`lib/factory`) with streamed tool progress
 - [x] Default extractor isolation to Vercel `run` (QuickJS); keep `local` / `sandbox` as escape hatches
+- [x] Deep Chrome inspect via `remote-agent-browser` (replaces DIY `AGENT_BROWSER_SNAPSHOT_ID`)
 - [ ] `INSPECT_BACKEND=sandbox` soak tests on Vercel
-- [ ] Create and set `AGENT_BROWSER_SNAPSHOT_ID` (see [infra/deploy.md](./infra/deploy.md))
 - [ ] Move `.cache/` off ephemeral serverless FS (Blob / DB)
 - [ ] Feature-flag host Chrome + Cursor on Vercel (they will not work as-is)
 - [ ] Choose a LICENSE for the public repo

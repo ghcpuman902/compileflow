@@ -7,6 +7,7 @@
  */
 import { promises as fs } from "fs"
 import path from "path"
+import { cacheRoot } from "@/lib/cache/fs-cache"
 
 export type TracePhase = "discover" | "build" | "run"
 export type TraceStage = "stage1" | "stage2" | "system"
@@ -20,7 +21,7 @@ export type TraceEvent = {
   ts: string
 }
 
-const TRACE_DIR = path.resolve(process.cwd(), ".cache", "traces")
+const TRACE_DIR = path.join(cacheRoot(), "traces")
 
 type TraceSink = (event: TraceEvent) => Promise<void>
 

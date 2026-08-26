@@ -2,7 +2,10 @@
  * Local filesystem cache, keyed by a sha256 of the cache key.
  * Guarantees "inspect/scrape once": expensive steps read from here on re-runs.
  *
- * Layout: .cache/<namespace>/<sha256>.json
+ * Layout: <cacheRoot>/<namespace>/<sha256>.json
+ *
+ * On Vercel/Lambda the deployment FS is read-only; only /tmp is writable, so
+ * the cache root moves there. Locally it stays at `.cache/` under cwd.
  */
 import { promises as fs } from "fs"
 import path from "path"
@@ -10,7 +13,23 @@ import crypto from "crypto"
 
 export type CacheNamespace = "raw" | "inspect" | "tools" | "output" | "traces"
 
-const CACHE_ROOT = path.resolve(process.cwd(), ".cache")
+const resolveCacheRoot = (): string => {
+  const override = process.env.COMPILEFLOW_CACHE_DIR?.trim()
+  if (override) return path.resolve(override)
+
+  // Vercel Functions / AWS Lambda: cwd (/var/task) is read-only.
+  if (
+    process.env.VERCEL ||
+    process.env.VERCEL_ENV ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME
+  ) {
+    return path.join("/tmp", "compileflow-cache")
+  }
+
+  return path.resolve(process.cwd(), ".cache")
+}
+
+const CACHE_ROOT = resolveCacheRoot()
 
 export function hashKey(input: string): string {
   return crypto.createHash("sha256").update(input).digest("hex").slice(0, 32)
@@ -60,4 +79,20 @@ export async function cacheGetOrSet<T>(
 
 export function cacheRoot(): string {
   return CACHE_ROOT
+}
+
+/** Writable scratch dir for build artefacts (local `output/` or /tmp on Vercel). */
+export function resolveWritableDataDir(localName: string): string {
+  const override = process.env.COMPILEFLOW_DATA_DIR?.trim()
+  if (override) return path.join(path.resolve(override), localName)
+
+  if (
+    process.env.VERCEL ||
+    process.env.VERCEL_ENV ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME
+  ) {
+    return path.join("/tmp", "compileflow-data", localName)
+  }
+
+  return path.resolve(process.cwd(), localName)
 }

@@ -9,6 +9,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { OutlinerPanel } from "@/components/workflow/outliner-panel"
+import { WorkspacePanelToggles } from "@/components/workflow/workspace-panel-toggles"
 import {
   WorkspaceCanvasProvider,
   useWorkspaceCanvas,
@@ -83,13 +84,10 @@ export const BlenderWorkspace = () => {
             <WorkspaceCanvasHost />
           </div>
 
-          <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-3 py-1.5 text-[10px] text-muted-foreground">
+          <footer className="relative z-50 flex shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-3 py-1.5 text-[10px] text-muted-foreground">
             <span className="shrink-0 font-mono">Build mode</span>
             <SponsorStrip variant="compact" className="min-w-0 flex-1 justify-center" />
-            <span className="shrink-0">
-              Toggle sidebar{" "}
-              <kbd className="rounded border border-border px-1 font-mono">⌘B</kbd>
-            </span>
+            <WorkspacePanelToggles />
           </footer>
         </SidebarInset>
       </SidebarProvider>

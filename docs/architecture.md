@@ -16,7 +16,7 @@ Browser canvas (React Flow)
 
 | Concern | Offline default | Online target |
 |---------|-----------------|---------------|
-| Inspect | Host `agent-browser` | Same CLI in Sandbox (+ `AGENT_BROWSER_SNAPSHOT_ID`) |
+| Inspect | Host `agent-browser` | `remote-agent-browser` (managed Chromium Sandbox image) |
 | Codegen | Cursor SDK → Gemini | Node Factory (`lib/factory`) |
 | Extractor isolation | Vercel `run` (QuickJS) | Same (`local` / `sandbox` escape hatches) |
 | Cache | `.cache/` filesystem | Blob/DB (not done yet) |
