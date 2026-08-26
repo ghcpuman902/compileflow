@@ -16,6 +16,7 @@ export {
 } from "./capabilities"
 
 export { runExtractor, type ExtractorInput, type RunResult } from "./execute-extractor"
+export { EXTRACTOR_TIMEOUT_MS } from "./limits"
 
 export { createCodeGen, type CodeGen } from "./codegen"
 

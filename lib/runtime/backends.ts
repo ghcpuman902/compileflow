@@ -1,11 +1,11 @@
 /**
  * Runtime backend selection for CompileFlow.
  *
- * On Vercel, defaults to Sandbox for inspect + extractor execution unless
- * explicitly overridden. Local dev defaults to host CLI + Node vm.
+ * Extractors default to Vercel `run` (QuickJS) locally and on Vercel.
+ * Inspect still defaults to host CLI locally and Sandbox on Vercel.
  */
 
-export type ExecutionBackend = "local" | "sandbox"
+export type ExecutionBackend = "run" | "local" | "sandbox"
 export type CodegenBackend = "auto" | "cursor" | "gemini" | "factory"
 export type InspectBackend = "local" | "sandbox"
 
@@ -25,8 +25,10 @@ const onVercel = (): boolean =>
 /** Where generated extractors run (build tests + spider run). */
 export const getExecutionBackend = (): ExecutionBackend => {
   const explicit = process.env.EXECUTION_BACKEND?.trim().toLowerCase()
-  if (explicit === "local" || explicit === "sandbox") return explicit
-  return onVercel() ? "sandbox" : "local"
+  if (explicit === "run" || explicit === "local" || explicit === "sandbox") {
+    return explicit
+  }
+  return "run"
 }
 
 export const getCodegenBackend = (): CodegenBackend =>

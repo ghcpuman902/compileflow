@@ -2,8 +2,8 @@
  * Frozen node contract — what the factory emits and the Spider re-runs.
  *
  * The generated artefact is plain JS (ES2020) defining `run(input)`.
- * It must be self-contained and stateless so Sandbox / local vm can execute
- * it without app imports or network.
+ * It must be self-contained and stateless so QuickJS `run` (default),
+ * local Node vm, or Vercel Sandbox can execute it without app imports or network.
  */
 export const NODE_RUN_CONTRACT = `
 TOOL DEFINITION — generated extractor node

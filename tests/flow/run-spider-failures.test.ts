@@ -107,6 +107,20 @@ describe("runSpiderAcrossUrls failure aggregation", () => {
     )
   })
 
+  it("stops when abortSignal is already aborted", async () => {
+    mockInspectUrl.mockImplementation(async (url: string) => pageFor(url))
+    mockRunExtractor.mockResolvedValue({ output: [{ ok: true }] } as never)
+
+    await expect(
+      runSpiderAcrossUrls({
+        runId: "r1",
+        urls: ["https://1.com"],
+        abortSignal: AbortSignal.abort(),
+      }),
+    ).rejects.toThrow()
+    expect(mockInspectUrl).not.toHaveBeenCalled()
+  })
+
   it("runs every URL (no silent drop) with concurrency", async () => {
     mockInspectUrl.mockImplementation(async (url: string) => pageFor(url))
     mockRunExtractor.mockResolvedValue({ output: [{ ok: true }] } as never)

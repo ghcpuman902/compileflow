@@ -10,7 +10,8 @@ End-to-end test for the two-stage pipeline:
 ## Env
 
 - **AI Gateway** — Collection codegen + repair (`AI_GATEWAY_API_KEY` locally, OIDC on Vercel)
-- **Sandbox** — set `EXECUTION_BACKEND=sandbox` and `INSPECT_BACKEND=sandbox` on Vercel
+- **Extractors** — default `EXECUTION_BACKEND=run` (QuickJS). Optional `sandbox` for process-level isolation
+- **Inspect Sandbox** — set `INSPECT_BACKEND=sandbox` on Vercel for Chrome study
 - ClickHouse optional — local JSONL traces always written to `.cache/traces/`
 
 ## Setup
