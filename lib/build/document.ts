@@ -132,7 +132,9 @@ export async function buildDocument(
 
   if (pages.length === 0) {
     throw new Error(
-      "No page content from discovery — re-run Discover with agent-browser (Sandbox on Vercel)."
+      "Discovery returned no page text (markdown, outline, or snapshot were empty). " +
+        "On Vercel the host agent-browser CLI is not available — HTTP fetch should " +
+        "fill this in. If it is still empty, the URL blocked the request or inspect failed.",
     )
   }
 

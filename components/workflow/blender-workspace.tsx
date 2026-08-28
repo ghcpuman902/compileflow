@@ -14,8 +14,6 @@ import {
   WorkspaceCanvasProvider,
   useWorkspaceCanvas,
 } from "@/components/workflow/workspace-canvas-context"
-import { SponsorStrip } from "@/components/sponsors"
-
 const ReactFlowCanvas = dynamic(
   () =>
     import("@/components/workflow/compile-flow-canvas").then(
@@ -86,7 +84,6 @@ export const BlenderWorkspace = () => {
 
           <footer className="relative z-50 flex shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-3 py-1.5 text-[10px] text-muted-foreground">
             <span className="shrink-0 font-mono">Build mode</span>
-            <SponsorStrip variant="compact" className="min-w-0 flex-1 justify-center" />
             <WorkspacePanelToggles />
           </footer>
         </SidebarInset>

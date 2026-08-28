@@ -13,7 +13,6 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { AppBrand } from "@/components/brand/app-brand"
-import { SponsorStrip } from "@/components/sponsors"
 import { WorkspaceStarterIcon } from "@/components/workflow/workspace-starter-icon"
 import {
   SidebarContent,
@@ -579,7 +578,17 @@ export const OutlinerPanel = () => {
                       {!chatData ? (
                         <p className="text-muted-foreground">Loading sessions…</p>
                       ) : chatData.sessions.length === 0 ? (
-                        <p className="text-muted-foreground">No chat history yet.</p>
+                        <>
+                          <p className="text-muted-foreground">
+                            No chat history yet.
+                          </p>
+                          <p className="text-[10px] leading-relaxed text-muted-foreground">
+                            This list is for Chat sessions only. Discover
+                            factory model calls stream into the spider Progress
+                            tab (and Data → traces). A document run does not
+                            call the AI SDK at all.
+                          </p>
+                        </>
                       ) : (
                         chatData.sessions.map((session) => (
                           <button
@@ -678,7 +687,6 @@ export const OutlinerPanel = () => {
         <p className="truncate px-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
           Starter flows ship as workspaces · Shift+A adds nodes
         </p>
-        <SponsorStrip variant="sidebar" />
       </SidebarFooter>
     </>
   )

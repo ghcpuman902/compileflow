@@ -13,6 +13,7 @@ import type {
 
 import { deepInspect, quickRead } from "./agent-browser";
 import { EXTRACTOR_JS } from "./extractor-js";
+import { markdownFromHtml } from "./html-markdown";
 import { fetchPageHtml, looksLikeHtmlMarkup } from "./page-html";
 
 const SCHEMA_TYPE_NAMES: Record<string, string> = {
@@ -220,7 +221,7 @@ export async function inspectUrl(
         deepInspect(url, EXTRACTOR_JS)
       ]);
 
-      const markdown = read.markdown ?? "";
+      const markdownFromCli = read.markdown ?? "";
 
       let evalPayload: Record<string, unknown> = {};
       let snapshot: string | undefined;
@@ -231,11 +232,16 @@ export async function inspectUrl(
         snapshot = deep.snapshot;
         html = looksLikeHtmlMarkup(deep.html) ? deep.html : undefined;
       } else {
-        evalPayload = markdownSignals(markdown);
+        evalPayload = markdownSignals(markdownFromCli);
       }
 
       if (!html) {
         html = await fetchPageHtml(url);
+      }
+
+      let markdown = markdownFromCli;
+      if (!markdown.trim() && html) {
+        markdown = markdownFromHtml(html, url).markdown;
       }
 
       const { inspection, raw } = buildInspectionFromSignals(

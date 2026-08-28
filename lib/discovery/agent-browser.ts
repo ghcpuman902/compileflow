@@ -18,6 +18,8 @@ import {
   runLocalAgentBrowser,
   withInspectBrowser,
 } from "./browser-runtime"
+import { fetchPageHtml } from "./page-html"
+import { markdownFromHtml } from "./html-markdown"
 
 const QUICK_TIMEOUT_MS = 30_000
 const DEEP_TIMEOUT_MS = 60_000
@@ -66,6 +68,18 @@ function titleFromMarkdown(markdown: string | undefined): string | undefined {
 }
 
 export async function quickRead(url: string): Promise<QuickReadResult> {
+  const fromCli = await quickReadFromCli(url)
+  if ((fromCli.markdown?.trim().length ?? 0) > 0) return fromCli
+
+  // Vercel Functions cannot shell the host agent-browser binary. HTTP fetch
+  // still yields a document we can convert, so Discover/document don't freeze
+  // on empty markdown when the CLI is missing.
+  const html = await fetchPageHtml(url)
+  if (!html) return fromCli
+  return markdownFromHtml(html, url)
+}
+
+const quickReadFromCli = async (url: string): Promise<QuickReadResult> => {
   const [readRes, outlineRes] = await Promise.allSettled([
     runAB(["read", url], QUICK_TIMEOUT_MS),
     runAB(["read", url, "--outline"], QUICK_TIMEOUT_MS),
