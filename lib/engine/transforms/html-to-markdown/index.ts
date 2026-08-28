@@ -1,11 +1,11 @@
 /**
  * Deterministic HTML → Markdown transform matching clipboardToMarkdown.
  * Accepts an HTML string + optional baseUrl for relative link resolution.
- * Server-only — uses jsdom.
+ * Server-only — uses linkedom.
  */
 import "server-only"
 
-import { JSDOM } from "jsdom"
+import { parseHTML } from "linkedom"
 
 import type { Diagnostic } from "@/lib/engine/types/diagnostics"
 import { warning, info } from "@/lib/engine/types/diagnostics"
@@ -36,6 +36,18 @@ const stripTagsFallback = (html: string): string => {
     .trim()
 }
 
+const LOOKS_LIKE_DOCUMENT = /^\s*(?:<!doctype html|<html[\s>])/i
+
+const parseHtmlDocument = (html: string) => {
+  if (LOOKS_LIKE_DOCUMENT.test(html)) {
+    return parseHTML(html)
+  }
+
+  const parsed = parseHTML("<html><body></body></html>")
+  parsed.document.body.innerHTML = html
+  return parsed
+}
+
 export const convertHtmlToMarkdown = (
   html: string,
   baseUrl?: string,
@@ -44,13 +56,13 @@ export const convertHtmlToMarkdown = (
   const diagnostics: Diagnostic[] = []
 
   try {
-    const wrapped = `<body>${html}</body>`
-    const dom = new JSDOM(wrapped, baseUrl ? { url: baseUrl } : undefined)
-    const body = dom.window.document.body as unknown as HTMLElement
+    const { document } = parseHtmlDocument(html)
+    const body = (document.body ?? document.documentElement) as unknown as HTMLElement
 
     const pageTitle =
       options?.pageTitle ||
-      dom.window.document.title ||
+      document.title ||
+      document.querySelector("title")?.textContent?.trim() ||
       (baseUrl ? new URL(baseUrl).hostname : "")
 
     const converted = convertHtmlDomToMarkdown(body, {

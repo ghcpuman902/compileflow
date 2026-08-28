@@ -1,6 +1,6 @@
 /**
  * Client-safe node catalog — metadata + isomorphic executors.
- * html-to-markdown stays stubbed (jsdom / server-only).
+ * html-to-markdown stays stubbed (linkedom / server-only).
  */
 import { registerNode, type NodeDefinition } from "@/lib/engine/nodes/registry"
 import { PURE_EXECUTORS } from "@/lib/engine/nodes/pure-executors"

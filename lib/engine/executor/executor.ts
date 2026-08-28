@@ -1,5 +1,5 @@
 /**
- * Server workflow executor — registers jsdom-capable builtins, then runs the graph.
+ * Server workflow executor — registers server-only builtins, then runs the graph.
  */
 import type { WorkflowGraph } from "@/lib/engine/graph/ir"
 import { ensureEngineBootstrapped } from "@/lib/engine/bootstrap"

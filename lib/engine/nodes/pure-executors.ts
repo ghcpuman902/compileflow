@@ -1,6 +1,6 @@
 /**
  * Browser-safe node executors shared by server builtins and the client catalog.
- * html-to-markdown is intentionally absent (jsdom / server-only).
+ * html-to-markdown is intentionally absent (linkedom / server-only).
  */
 import { csvEscape } from "@/lib/workflow/serialize-records"
 import { warning, info } from "@/lib/engine/types/diagnostics"

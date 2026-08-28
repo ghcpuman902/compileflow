@@ -1,5 +1,5 @@
 /**
- * Browser workflow executor — registers isomorphic nodes only (no jsdom).
+ * Browser workflow executor — registers isomorphic nodes only (no server HTML parser).
  */
 import { ensureClientEngineBootstrapped } from "@/lib/engine/bootstrap-client"
 import { runWorkflowGraph } from "@/lib/engine/executor/run-graph"

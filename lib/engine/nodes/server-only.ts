@@ -1,5 +1,5 @@
 /**
- * Engine kinds that cannot run in the browser (jsdom / server-only modules).
+ * Engine kinds that cannot run in the browser (linkedom / server-only modules).
  */
 import type { WorkflowGraph } from "@/lib/engine/graph/ir"
 
