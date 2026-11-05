@@ -1135,7 +1135,7 @@ export async function buildCollection(
 
   const outputDir = resolveWritableDataDir("output")
   await fs.mkdir(outputDir, { recursive: true })
-  const outputPath = path.join(outputDir, `${runId}.${ext}`)
+  const outputPath = path.join(/*turbopackIgnore: true*/ outputDir, `${runId}.${ext}`)
   await fs.writeFile(outputPath, serialized, "utf-8")
 
   await traceEvent({

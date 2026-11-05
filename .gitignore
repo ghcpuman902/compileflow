@@ -43,3 +43,6 @@ next-env.d.ts
 /.cache/
 /output/
 .vercel
+
+# local pnpm store (must never be traced/deployed)
+.pnpm-store/

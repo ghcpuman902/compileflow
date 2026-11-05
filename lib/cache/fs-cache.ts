@@ -26,7 +26,7 @@ const resolveCacheRoot = (): string => {
     return path.join("/tmp", "compileflow-cache")
   }
 
-  return path.resolve(process.cwd(), ".cache")
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), ".cache")
 }
 
 const CACHE_ROOT = resolveCacheRoot()
@@ -94,5 +94,5 @@ export function resolveWritableDataDir(localName: string): string {
     return path.join("/tmp", "compileflow-data", localName)
   }
 
-  return path.resolve(process.cwd(), localName)
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), localName)
 }

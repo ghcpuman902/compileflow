@@ -100,7 +100,7 @@ async function persistOutput(
 ): Promise<string> {
   await fs.mkdir(OUTPUT_DIR, { recursive: true })
   const ext = format === "json" ? "json" : "md"
-  const filePath = path.join(OUTPUT_DIR, `${runId}.${ext}`)
+  const filePath = path.join(/*turbopackIgnore: true*/ OUTPUT_DIR, `${runId}.${ext}`)
   await fs.writeFile(filePath, text, "utf-8")
   return filePath
 }
